@@ -33,7 +33,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Plans**: 2 plans
 
 Plans:
-- [ ] 01-01-PLAN.md — Project skeleton, dataset downloaders, and ground-truth DAG definitions
+- [x] 01-01-PLAN.md — Project skeleton, dataset downloaders, and ground-truth DAG definitions
 - [ ] 01-02-PLAN.md — CLIP RN50 embedding extraction and caching for both datasets
 
 ### Phase 2: Representation Pipelines

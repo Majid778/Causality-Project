@@ -7,9 +7,9 @@
 
 ### Data Pipeline
 
-- [ ] **DATA-01**: Download and preprocess Causal3DIdent dataset (250k images, 10 ground-truth latents)
-- [ ] **DATA-02**: Download and preprocess CUB-200-2011 dataset with 10-attribute expert subgraph
-- [ ] **DATA-03**: Define ground-truth DAG adjacency matrices for both datasets
+- [x] **DATA-01**: Download and preprocess Causal3DIdent dataset (250k images, 10 ground-truth latents)
+- [x] **DATA-02**: Download and preprocess CUB-200-2011 dataset with 10-attribute expert subgraph
+- [x] **DATA-03**: Define ground-truth DAG adjacency matrices for both datasets
 - [ ] **DATA-04**: Extract CLIP RN50 embeddings from Causal3DIdent and cache as .npy files
 - [ ] **DATA-05**: Extract CLIP RN50 embeddings from CUB-200 and cache as .npy files
 
@@ -64,9 +64,9 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| DATA-01 | Phase 1 | Pending |
-| DATA-02 | Phase 1 | Pending |
-| DATA-03 | Phase 1 | Pending |
+| DATA-01 | Phase 1 | Complete |
+| DATA-02 | Phase 1 | Complete |
+| DATA-03 | Phase 1 | Complete |
 | DATA-04 | Phase 1 | Pending |
 | DATA-05 | Phase 1 | Pending |
 | REPR-01 | Phase 2 | Pending |
