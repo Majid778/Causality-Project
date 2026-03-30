@@ -1,0 +1,20 @@
+data:
+  causal3dident:
+    zenodo_url: "https://zenodo.org/record/4784282/files/trainset.tar.gz"
+    raw_dir: "data/raw/causal3dident"
+    n_images: 250000
+    n_latents: 10
+  cub200:
+    download_url: "https://data.caltech.edu/records/65de6-vp158/files/CUB_200_2011.tgz"
+    raw_dir: "data/raw/cub200"
+    n_attributes: 10
+    n_images: 11788
+embeddings:
+  model: "RN50"
+  pretrained: "openai"
+  batch_size: 256
+  embedding_dim: 1024
+  output_dir: "data/embeddings"
+  causal3dident_file: "causal3dident_clip_rn50.npy"
+  cub200_file: "cub200_clip_rn50.npy"
+random_seed: 42

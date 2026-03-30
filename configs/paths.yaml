@@ -1,0 +1,5 @@
+project_root: "."
+data_dir: "data"
+raw_dir: "data/raw"
+embeddings_dir: "data/embeddings"
+results_dir: "data/results"

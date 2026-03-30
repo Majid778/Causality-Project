@@ -1,0 +1,13 @@
+data/raw/
+!data/raw/.gitkeep
+data/embeddings/
+!data/embeddings/.gitkeep
+data/results/
+!data/results/.gitkeep
+*.npy
+__pycache__/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+.env
