@@ -30,11 +30,11 @@ Decimal phases appear between their surrounding integers in numeric order.
   2. CUB-200-2011 images are downloaded with attribute annotations accessible programmatically
   3. Ground-truth DAG adjacency matrices exist as numpy arrays for both datasets (10x10 for Causal3DIdent, 10x10 expert subgraph for CUB-200)
   4. CLIP RN50 embeddings for both datasets are saved as .npy files and loadable in under 5 seconds
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] 01-01: TBD
-- [ ] 01-02: TBD
+- [ ] 01-01-PLAN.md — Project skeleton, dataset downloaders, and ground-truth DAG definitions
+- [ ] 01-02-PLAN.md — CLIP RN50 embedding extraction and caching for both datasets
 
 ### Phase 2: Representation Pipelines
 **Goal**: All four representation modalities transform cached CLIP embeddings into (N, K) matrices through a uniform interface
@@ -116,7 +116,7 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5 -> 6
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Data Foundation | 0/2 | Not started | - |
+| 1. Data Foundation | 0/2 | Planning complete | - |
 | 2. Representation Pipelines | 0/2 | Not started | - |
 | 3. Causal Discovery | 0/1 | Not started | - |
 | 4. Evaluation Framework | 0/1 | Not started | - |
