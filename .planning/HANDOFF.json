@@ -1,0 +1,57 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-04-02T09:13:49.662Z",
+  "phase": "01",
+  "phase_name": "data-foundation",
+  "phase_dir": ".planning/phases/01-data-foundation",
+  "plan": 2,
+  "task": 1,
+  "total_tasks": 2,
+  "status": "paused",
+  "completed_tasks": [
+    {"id": "01-01", "name": "Project skeleton, dataset downloaders, ground-truth DAGs", "status": "done", "commit": "acc0004"},
+    {"id": "01-02-task1", "name": "CLIP embedding extraction module written", "status": "done", "commit": "c3720d9"}
+  ],
+  "remaining_tasks": [
+    {"id": "01-02-task2", "name": "Human-verify checkpoint: confirm embedding shapes after GPU extraction", "status": "not_started"},
+    {"id": "01-02-plan-close", "name": "Mark plan 01-02 complete, update ROADMAP.md and STATE.md", "status": "not_started"}
+  ],
+  "blockers": [
+    {
+      "description": "Plan 01-02 executor agent hit rate limit before formal plan completion",
+      "type": "external",
+      "workaround": "Code files exist (src/data/embeddings.py, scripts/extract_embeddings.py, tests/test_embeddings.py) but plan is not marked done in ROADMAP.md"
+    },
+    {
+      "description": "Datasets not yet downloaded — Causal3DIdent (8.3GB Zenodo) and CUB-200 need to be fetched before embeddings can be extracted",
+      "type": "human_action",
+      "workaround": "Run: python scripts/download_datasets.py --all"
+    }
+  ],
+  "human_actions_pending": [
+    {
+      "action": "Download datasets: python scripts/download_datasets.py --all",
+      "context": "Causal3DIdent (~8.3GB from Zenodo record 4784282) and CUB-200-2011 must be in data/raw/ before embedding extraction",
+      "blocking": true
+    },
+    {
+      "action": "Run embedding extraction: python scripts/extract_embeddings.py --dataset all",
+      "context": "Takes ~1-2 hours on GPU for Causal3DIdent. Produces data/embeddings/causal3dident_clip_rn50.npy and cub200_clip_rn50.npy",
+      "blocking": true
+    },
+    {
+      "action": "Human-verify checkpoint: confirm embedding shapes (250000,1024) and (11788,1024), load time <5s",
+      "context": "Required by plan 01-02 Task 2 before phase can be marked complete",
+      "blocking": true
+    }
+  ],
+  "decisions": [
+    {"decision": "CUB-200 10-attribute expert subgraph uses ecologically grounded selection with literature-cited edges", "rationale": "Strongest for academic report", "phase": "01"},
+    {"decision": "10-factor PCBM concept bank design at Claude discretion; 50-factor uses random CLIP directions", "rationale": "Random directions = pure statistical noise baseline", "phase": "01"},
+    {"decision": "Flat modular structure: src/data/, src/representations/, src/discovery/, etc.", "rationale": "Team parallelism", "phase": "01"},
+    {"decision": "Codex Stop hook added for background review after each session", "rationale": "Automated code quality auditing", "phase": "meta"}
+  ],
+  "uncommitted_files": [],
+  "next_action": "Run /gsd:execute-phase 1 — GSD will detect 01-01 complete and resume at 01-02. But first, download datasets manually (see human_actions_pending).",
+  "context_notes": "Phase 1 is effectively done code-wise. The only blocker is real data: datasets need downloading and embeddings need extracting on GPU. Once the human-verify checkpoint passes, Phase 1 is complete and Phase 2 (representation pipelines) can start."
+}
