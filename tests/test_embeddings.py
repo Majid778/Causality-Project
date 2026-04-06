@@ -60,16 +60,37 @@ class TestExtractClipEmbeddings:
         assert np.any(result != 0), "Embeddings are all zeros; model may not have run"
 
     def test_extract_skips_if_cached(self, tmp_path: Path) -> None:
+        import json
         from src.data.embeddings import extract_clip_embeddings
 
         out = tmp_path / "emb.npy"
         dummy = np.ones((3, 1024), dtype=np.float32)
         np.save(out, dummy)
 
-        # Should return the cached file without running the model,
-        # even though no real images are provided.
-        result = extract_clip_embeddings([], out, batch_size=2, device="cpu")
+        # Write matching metadata so cache validation passes
+        meta = {"model": "RN50", "pretrained": "openai", "n_images": 3, "embedding_dim": 1024}
+        out.with_suffix(".meta.json").write_text(json.dumps(meta))
+
+        # Should return the cached file without running the model
+        dummy_paths = [tmp_path / f"img_{i}.png" for i in range(3)]
+        result = extract_clip_embeddings(dummy_paths, out, batch_size=2, device="cpu")
         np.testing.assert_array_equal(result, dummy)
+
+    def test_extract_rejects_stale_cache(self, tmp_path: Path) -> None:
+        """Cache with wrong n_images should be regenerated, not blindly returned."""
+        import json
+        from src.data.embeddings import extract_clip_embeddings
+
+        out = tmp_path / "emb.npy"
+        stale = np.ones((5, 1024), dtype=np.float32)
+        np.save(out, stale)
+
+        # Metadata says 5 images, but we pass 0 paths
+        meta = {"model": "RN50", "pretrained": "openai", "n_images": 5, "embedding_dim": 1024}
+        out.with_suffix(".meta.json").write_text(json.dumps(meta))
+
+        result = extract_clip_embeddings([], out, batch_size=2, device="cpu")
+        assert result.shape == (0, 1024), "Stale cache should be replaced"
 
 
 class TestLoadEmbeddings:

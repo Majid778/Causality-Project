@@ -2,11 +2,11 @@
 
 ## What This Is
 
-A benchmarking study that compares semantic representations (CLIP-derived concept scores via PCBM) against statistical representations (PCA, ICA) and a supervised upper bound for causal structure recovery. The study runs three discovery algorithms (PC, GES, NOTEARS) on four representation modalities across Causal3DIdent and CUB-200-2011, evaluating the "Concept Pre-processing Hypothesis": whether semantic alignment with foundation models better satisfies the Causal Markov Condition than purely statistical compressions.
+An empirical benchmarking study that compares semantic representations (CLIP-derived concept scores via PCBM) against statistical representations (PCA, ICA), a random-projection control, and a supervised oracle ceiling for causal structure recovery. The study runs three discovery algorithms (PC, GES, NOTEARS) on five representation modalities, primarily on Causal3DIdent (quantitative, ground-truth DAG) with CUB-200-2011 as a qualitative exploratory case study. The central question: do semantically grounded representations from foundation models yield more accurate causal graph recovery than purely statistical compressions of the same embedding space?
 
 ## Core Value
 
-Produce a rigorous, reproducible benchmark that quantifies whether CLIP-derived semantic representations improve causal graph recovery (measured by SHD) over statistical baselines, with results ready for an academic submission by Apr 30.
+Produce a rigorous, reproducible benchmark that quantifies whether CLIP-derived semantic representations improve causal graph recovery (measured by SHD, edge precision/recall/F1) over statistical baselines, with results ready for an academic submission by Apr 30.
 
 ## Requirements
 
@@ -16,23 +16,26 @@ Produce a rigorous, reproducible benchmark that quantifies whether CLIP-derived 
 
 ### Active
 
-- [ ] Download and preprocess Causal3DIdent (250k images, 10 ground-truth latents)
+- [x] Download and preprocess iCITRIS Causal3DIdent (primary benchmark, 9 latents with 10-edge DAG)
+- [x] Download original Causal3DIdent (supplementary independence analysis, 252k images)
 - [ ] Download and preprocess CUB-200-2011 with 10-attribute expert subgraph
 - [ ] Extract CLIP RN50 embeddings from both datasets
 - [ ] Implement PCBM (semantic) representation pipeline with concept bank
 - [ ] Implement ICA representation pipeline (statistical independence baseline)
 - [ ] Implement PCA representation pipeline (compression baseline)
-- [ ] Implement supervised linear probe pipeline (upper bound)
+- [ ] Implement supervised linear probe pipeline (oracle ceiling; uses privileged ground-truth labels)
+- [ ] Implement random projection baseline (null control for representation quality)
 - [ ] Implement PC algorithm via causal-learn with Fisher-z test
 - [ ] Implement GES via causal-learn with BIC scoring
 - [ ] Implement NOTEARS continuous optimization discovery
 - [ ] Compute SHD against ground-truth DAG for Causal3DIdent
+- [ ] Compute edge precision, recall, and F1 alongside SHD
 - [ ] Compute Irrelevant Concept Contribution (ICC) metric
-- [ ] Run 500 bootstrap resamples for statistical significance
+- [ ] Run subsampling bootstrap (not naive row bootstrap) for statistical significance; report edge stability
 - [ ] Concept Sufficiency ablation: 10-factor vs 50-factor concept banks on PC stability
 - [ ] CUB-200 expert-subgraph qualitative analysis
 - [ ] Generate comparison tables and visualization plots
-- [ ] Write final report with orientation F1 and qualitative CUB subgraphs
+- [ ] Write final report with edge metrics and qualitative CUB subgraphs
 
 ### Out of Scope
 
@@ -49,8 +52,9 @@ Produce a rigorous, reproducible benchmark that quantifies whether CLIP-derived 
 - Original milestones (Apr 3/10/17/24/30) are already behind schedule; Apr 30 submission is the hard deadline
 - Starting from scratch, no existing code
 - Local GPU compute environment
-- Primary benchmark: Causal3DIdent provides ground-truth DAG for objective SHD measurement
-- Secondary benchmark: CUB-200-2011 for qualitative verification on real-world data
+- Primary benchmark: iCITRIS Causal3DIdent provides 10-edge ground-truth DAG for quantitative evaluation (SHD, edge P/R/F1)
+- Supplementary analysis: Original Causal3DIdent (independent latents) for false-positive rate under independence
+- Qualitative case study: CUB-200-2011 for exploratory analysis on real-world data (expert-assumed subgraph, not ground truth)
 - Key libraries: causal-learn (discovery algorithms), CLIP (OpenAI), scikit-learn (PCA/ICA), PyTorch
 
 ## Constraints
@@ -58,8 +62,9 @@ Produce a rigorous, reproducible benchmark that quantifies whether CLIP-derived 
 - **Timeline**: Apr 30 hard deadline for submission; already behind original milestones
 - **Compute**: Local GPU; need to handle 250k image embeddings efficiently (batch processing, caching)
 - **Dependencies**: causal-learn library for PC/GES/NOTEARS; OpenAI CLIP for embeddings
-- **Evaluation**: Must use SHD as primary metric against known ground-truth DAG
-- **Reproducibility**: 500 bootstrap resamples required for statistical significance claims
+- **Evaluation**: SHD as primary metric plus edge precision/recall/F1; quantitative evaluation on Causal3DIdent only, CUB-200 is qualitative/exploratory
+- **Reproducibility**: 500 subsampling bootstrap resamples with edge stability reporting
+- **Baselines**: Supervised pipeline is an oracle ceiling (not a fair competitor); random projection provides null control
 
 ## Key Decisions
 
@@ -87,4 +92,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-03-30 after initialization*
+*Last updated: 2026-04-02 after Codex audit and design revisions*

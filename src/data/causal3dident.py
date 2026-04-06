@@ -1,7 +1,7 @@
 """Causal3DIdent dataset download and loading utilities.
 
 Source: Zenodo record 4784282 (von Kugelgen et al. 2021)
-Training set: 250,000 images across 7 object classes.
+Training set: 252,000 images across 7 object classes (36,000 per class).
 """
 
 import tarfile
@@ -14,7 +14,8 @@ from tqdm import tqdm
 
 ZENODO_URL = "https://zenodo.org/record/4784282/files/trainset.tar.gz"
 ARCHIVE_NAME = "trainset.tar.gz"
-EXPECTED_MIN_IMAGES = 200_000
+EXPECTED_IMAGES = 252_000
+EXPECTED_CLASSES = 7
 
 
 class _DownloadProgress:
@@ -53,7 +54,7 @@ def download_causal3dident(data_dir: Path) -> Path:
     # Check if already downloaded
     if extract_dir.exists():
         png_count = sum(1 for _ in extract_dir.rglob("*.png"))
-        if png_count > EXPECTED_MIN_IMAGES:
+        if png_count >= EXPECTED_IMAGES:
             print(
                 f"Causal3DIdent already downloaded: {png_count} images in {extract_dir}"
             )
@@ -66,13 +67,25 @@ def download_causal3dident(data_dir: Path) -> Path:
     print(f"Downloading Causal3DIdent (~8.3 GB) from {ZENODO_URL}")
     urllib.request.urlretrieve(ZENODO_URL, archive_path, _DownloadProgress())
 
-    # Extract
+    # Extract with path traversal protection
     print(f"Extracting to {extract_dir}...")
     extract_dir.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive_path, "r:gz") as tar:
+        for member in tar.getmembers():
+            member_path = (extract_dir / member.name).resolve()
+            if not str(member_path).startswith(str(extract_dir.resolve())):
+                raise RuntimeError(f"Path traversal detected: {member.name}")
         tar.extractall(extract_dir)
 
-    print("Causal3DIdent download complete.")
+    # Validate extraction
+    png_count = sum(1 for _ in extract_dir.rglob("*.png"))
+    if png_count < EXPECTED_IMAGES:
+        raise RuntimeError(
+            f"Extraction incomplete: found {png_count} images, "
+            f"expected {EXPECTED_IMAGES}"
+        )
+
+    print(f"Causal3DIdent download complete: {png_count} images.")
     return extract_dir
 
 

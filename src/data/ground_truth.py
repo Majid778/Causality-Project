@@ -9,87 +9,118 @@ import networkx as nx
 
 
 # ---------------------------------------------------------------------------
-# Causal3DIdent: 10 scalar latent dimensions from 7 multi-dimensional factors
-# Source: von Kugelgen et al. 2021 (NeurIPS), CITRIS data generation code
+# Causal3DIdent (iCITRIS variant): 9 continuous latent dimensions
+# Source: Lippe et al. 2022 (iCITRIS, arXiv:2206.06169)
+#         data_generation_causal3dident.py perform_time_step()
+#
+# The iCITRIS Instantaneous Temporal Causal3DIdent uses 7 causal factors
+# expanded into 11 scalar dimensions. Two are excluded (gamma rotation
+# is fixed at 0, material is constant), leaving 9 active variables.
+# Object shape (categorical, 7 values) is a discrete confounder that
+# conditions the obj_hue dependency; we exclude it from the continuous
+# adjacency matrix and document this as a limitation.
+#
+# The instantaneous causal graph (from perform_time_step with
+# instantaneous=True) defines these edges among the 9 continuous vars:
+#
+#   bg_hue -> spot_hue      (spot_hue = 2*pi - bg_hue)
+#   bg_hue -> rot_alpha     (alpha tracks bg_hue)
+#   bg_hue -> obj_hue       (for Bunny/Dragon: obj_hue = avg of spot+bg hue)
+#   spot_hue -> obj_hue     (for Bunny/Dragon: obj_hue = avg of spot+bg hue)
+#   obj_hue -> rot_beta     (beta tracks obj_hue)
+#   rot_alpha -> y_pos      (y = 1.5*sin(alpha))
+#   rot_alpha -> z_pos      (z = 1.5*cos(alpha))
+#   rot_beta -> x_pos       (x = 1.5*sin(beta))
+#   x_pos -> spot_theta     (spot_theta = arctan2(x, y))
+#   y_pos -> spot_theta     (spot_theta = arctan2(x, y))
+#
+# Total: 10 edges among 9 continuous variables.
+# Graph properties: DAG with chains of length 4 (bg_hue -> rot_alpha ->
+# y_pos -> spot_theta), multi-parent nodes (obj_hue has 2 observed parents
+# + latent shape; spot_theta has 2 parents), mix of roots and sinks.
 # ---------------------------------------------------------------------------
 
 CAUSAL3D_VARIABLES = [
-    "obj_x",       # 0: Object position x
-    "obj_y",       # 1: Object position y
-    "obj_z",       # 2: Object position z
+    "x_pos",       # 0: Object position x
+    "y_pos",       # 1: Object position y
+    "z_pos",       # 2: Object position z
     "rot_alpha",   # 3: Object rotation alpha
     "rot_beta",    # 4: Object rotation beta
-    "obj_hue",     # 5: Object hue
-    "spot_x",      # 6: Spotlight position x
-    "spot_y",      # 7: Spotlight position y
-    "spot_hue",    # 8: Spotlight hue
-    "bg_hue",      # 9: Background hue
+    "spot_theta",  # 5: Spotlight angular position
+    "obj_hue",     # 6: Object hue
+    "spot_hue",    # 7: Spotlight hue
+    "bg_hue",      # 8: Background hue
 ]
 
 
 def _build_causal3dident_adj() -> np.ndarray:
-    """Construct the 10x10 Causal3DIdent adjacency matrix.
+    """Construct the 9x9 iCITRIS Causal3DIdent adjacency matrix.
 
-    The causal structure follows von Kugelgen et al. 2021. At the factor
-    level, the generative process specifies:
+    The causal structure follows the instantaneous SCM from Lippe et al.
+    2022 (iCITRIS), verified against data_generation_causal3dident.py.
+    Gamma rotation (index 5 in the raw data) is excluded (fixed at 0).
+    Object shape is a latent discrete confounder of obj_hue.
 
-    Independent roots (no parents):
-        - Spotlight position (spot_x, spot_y)
-        - Spotlight hue (spot_hue)
-        - Background hue (bg_hue)
+    Independent root:
+        - bg_hue (all other variables descend from it directly or
+          indirectly)
 
-    Inter-factor edges from the generative process:
-        - spot_hue -> obj_hue: spotlight color influences perceived object color
-        - bg_hue -> obj_hue: background color influences perceived object hue
-        - spot_x -> obj_x: spotlight x-position influences rendered object x
-        - spot_x -> obj_y: spotlight x-position cross-influences object y
-        - spot_y -> obj_x: spotlight y-position cross-influences object x
-        - spot_y -> obj_y: spotlight y-position influences rendered object y
-
-    Intra-factor dimensions (e.g., obj_x/obj_y/obj_z, rot_alpha/rot_beta,
-    spot_x/spot_y) have NO causal edges between them because they are
-    co-determined by the same generative mechanism, not causally related.
-    This modeling decision is documented in the research notes.
+    Edges (10 total):
+        bg_hue -> spot_hue, bg_hue -> rot_alpha, bg_hue -> obj_hue,
+        spot_hue -> obj_hue, obj_hue -> rot_beta,
+        rot_alpha -> y_pos, rot_alpha -> z_pos, rot_beta -> x_pos,
+        x_pos -> spot_theta, y_pos -> spot_theta
     """
     n = len(CAUSAL3D_VARIABLES)
     adj = np.zeros((n, n), dtype=int)
 
-    # Index mapping for readability
-    obj_x, obj_y, obj_z = 0, 1, 2
+    # Index mapping
+    x_pos, y_pos, z_pos = 0, 1, 2
     rot_alpha, rot_beta = 3, 4
-    obj_hue = 5
-    spot_x, spot_y = 6, 7
-    spot_hue = 8
-    bg_hue = 9
+    spot_theta = 5
+    obj_hue = 6
+    spot_hue = 7
+    bg_hue = 8
 
-    # Spotlight position -> Object position
-    # The spotlight position in the rendering affects where the object
-    # appears illuminated, creating a functional dependency.
-    adj[spot_x, obj_x] = 1   # spot_x -> obj_x
-    adj[spot_x, obj_y] = 1   # spot_x -> obj_y
-    adj[spot_y, obj_x] = 1   # spot_y -> obj_x
-    adj[spot_y, obj_y] = 1   # spot_y -> obj_y
+    # bg_hue is the root cause of most variables
+    adj[bg_hue, spot_hue] = 1     # spot_hue = 2*pi - bg_hue
+    adj[bg_hue, rot_alpha] = 1    # alpha tracks bg_hue
+    adj[bg_hue, obj_hue] = 1      # obj_hue depends on bg_hue (shape-conditional)
 
-    # Color influences on object hue
-    # In the generative process, the perceived object hue depends on
-    # both the spotlight color and the background color.
-    adj[spot_hue, obj_hue] = 1  # spot_hue -> obj_hue
-    adj[bg_hue, obj_hue] = 1    # bg_hue -> obj_hue
+    # Spotlight hue influences object hue
+    adj[spot_hue, obj_hue] = 1    # obj_hue depends on spot_hue (shape-conditional)
+
+    # Object hue determines beta rotation
+    adj[obj_hue, rot_beta] = 1    # beta tracks obj_hue
+
+    # Rotations determine positions
+    adj[rot_alpha, y_pos] = 1     # y = 1.5*sin(alpha)
+    adj[rot_alpha, z_pos] = 1     # z = 1.5*cos(alpha)
+    adj[rot_beta, x_pos] = 1     # x = 1.5*sin(beta)
+
+    # Positions determine spotlight angle
+    adj[x_pos, spot_theta] = 1   # spot_theta = arctan2(x, y)
+    adj[y_pos, spot_theta] = 1   # spot_theta = arctan2(x, y)
 
     return adj
 
 
 def get_causal3dident_ground_truth() -> tuple[np.ndarray, list[str]]:
-    """Return the ground-truth DAG for Causal3DIdent.
+    """Return the ground-truth DAG for iCITRIS Causal3DIdent.
+
+    This is the instantaneous causal graph over 9 continuous latent
+    variables from the iCITRIS variant of Causal3DIdent (Lippe et al.
+    2022). Gamma rotation is excluded (fixed at 0). Object shape is a
+    latent discrete confounder of obj_hue; discovery algorithms may
+    infer additional edges involving obj_hue due to this confounder.
 
     Returns:
         Tuple of (adjacency_matrix, variable_names) where adj[i, j] = 1
-        means variable i causes variable j. The matrix is 10x10 for the
-        10 scalar latent dimensions.
+        means variable i directly causes variable j in the generative
+        SCM. The matrix is 9x9 for the 9 active continuous dimensions.
     """
     adj = _build_causal3dident_adj()
 
-    # Validate DAG property
     G = nx.from_numpy_array(adj, create_using=nx.DiGraph)
     assert nx.is_directed_acyclic_graph(G), (
         "Causal3DIdent ground-truth graph contains cycles"
@@ -98,9 +129,38 @@ def get_causal3dident_ground_truth() -> tuple[np.ndarray, list[str]]:
     return adj, list(CAUSAL3D_VARIABLES)
 
 
+def get_causal3dident_original_ground_truth() -> tuple[np.ndarray, list[str]]:
+    """Return the ground-truth DAG for the original Causal3DIdent (Zenodo).
+
+    The original Causal3DIdent (von Kugelgen et al. 2021) samples all
+    10 latent factors INDEPENDENTLY. The ground truth is a nearly empty
+    graph with only 2 rendering-induced edges (spot_hue -> obj_hue,
+    bg_hue -> obj_hue). Useful as a supplementary false-positive-rate
+    analysis under approximate independence.
+
+    Returns:
+        Tuple of (adjacency_matrix, variable_names) where the matrix
+        is 9x9 with 2 edges (hue dependencies from the rendering).
+    """
+    n = len(CAUSAL3D_VARIABLES)
+    adj = np.zeros((n, n), dtype=int)
+
+    obj_hue, spot_hue, bg_hue = 6, 7, 8
+    adj[spot_hue, obj_hue] = 1
+    adj[bg_hue, obj_hue] = 1
+
+    return adj, list(CAUSAL3D_VARIABLES)
+
+
 # ---------------------------------------------------------------------------
-# CUB-200-2011: 10-attribute expert subgraph with literature-cited edges
+# CUB-200-2011: 10-attribute expert-assumed subgraph with literature-cited edges
 # Source: Ecologically grounded selection per D-01, D-02, D-03
+#
+# NOTE: This is NOT a verified ground-truth DAG. It is an expert-constructed
+# assumed graph based on ornithological literature. Edge directions are
+# debatable. Use for qualitative/exploratory analysis only, not as a
+# quantitative benchmark target. SHD scores against this graph should be
+# interpreted with appropriate caveats.
 # ---------------------------------------------------------------------------
 
 CUB200_VARIABLES = [
@@ -159,16 +219,17 @@ def _build_cub200_adj() -> np.ndarray:
 
 
 def get_cub200_ground_truth() -> tuple[np.ndarray, list[str]]:
-    """Return the expert-subgraph ground-truth DAG for CUB-200-2011.
+    """Return the expert-assumed subgraph for CUB-200-2011.
 
-    The 10 attributes are selected for their known causal relationships
+    The 10 attributes are selected for their plausible causal relationships
     in ornithological literature. Each edge is backed by a citation
-    (see get_cub200_edge_citations).
+    (see get_cub200_edge_citations). This is an assumed graph for
+    qualitative exploration, not a verified ground truth.
 
     Returns:
         Tuple of (adjacency_matrix, variable_names) where adj[i, j] = 1
-        means variable i causes variable j. The matrix is 10x10 for the
-        10 ecologically grounded attributes.
+        means variable i is assumed to cause variable j. The matrix is
+        10x10 for the 10 ecologically grounded attributes.
     """
     adj = _build_cub200_adj()
 

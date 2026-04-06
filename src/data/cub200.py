@@ -16,6 +16,8 @@ DOWNLOAD_URL = (
     "https://data.caltech.edu/records/65de6-vp158/files/CUB_200_2011.tgz"
 )
 ARCHIVE_NAME = "CUB_200_2011.tgz"
+EXPECTED_IMAGES = 11_788
+EXPECTED_SPECIES = 200
 
 # Mapping from the 10 expert-subgraph attributes to CUB-200 attribute
 # group prefixes. Each group aggregates multiple binary attributes by
@@ -67,8 +69,10 @@ def download_cub200(data_dir: Path) -> Path:
     cub_inner = cub_root / "CUB_200_2011"
 
     if cub_inner.exists() and (cub_inner / "images").exists():
-        print(f"CUB-200-2011 already downloaded: {cub_inner}")
-        return cub_inner
+        img_count = sum(1 for _ in (cub_inner / "images").rglob("*.jpg"))
+        if img_count >= EXPECTED_IMAGES:
+            print(f"CUB-200-2011 already downloaded: {img_count} images in {cub_inner}")
+            return cub_inner
 
     data_dir.mkdir(parents=True, exist_ok=True)
     archive_path = data_dir / ARCHIVE_NAME
@@ -77,13 +81,25 @@ def download_cub200(data_dir: Path) -> Path:
     print(f"Downloading CUB-200-2011 (~1.1 GB) from {DOWNLOAD_URL}")
     urllib.request.urlretrieve(DOWNLOAD_URL, archive_path, _DownloadProgress())
 
-    # Extract
+    # Extract with path traversal protection
     print(f"Extracting to {cub_root}...")
     cub_root.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive_path, "r:gz") as tar:
+        for member in tar.getmembers():
+            member_path = (cub_root / member.name).resolve()
+            if not str(member_path).startswith(str(cub_root.resolve())):
+                raise RuntimeError(f"Path traversal detected: {member.name}")
         tar.extractall(cub_root)
 
-    print("CUB-200-2011 download complete.")
+    # Validate extraction
+    img_count = sum(1 for _ in (cub_inner / "images").rglob("*.jpg"))
+    if img_count < EXPECTED_IMAGES:
+        raise RuntimeError(
+            f"Extraction incomplete: found {img_count} images, "
+            f"expected {EXPECTED_IMAGES}"
+        )
+
+    print(f"CUB-200-2011 download complete: {img_count} images.")
     return cub_inner
 
 
