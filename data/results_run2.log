@@ -1,0 +1,42 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+WARNING:huggingface_hub.utils._http:Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+C:\Users\Hamda\miniconda3\Lib\site-packages\open_clip\factory.py:450: UserWarning: QuickGELU mismatch between final model config (quick_gelu=False) and pretrained tag 'openai' (quick_gelu=True).
+  warnings.warn(
+
+=== causal3dident ===
+  X: (250000, 1024)  gt_adj edges: 10
+  [cached]  causal3dident/pcbm/pc
+  [cached]  causal3dident/pcbm/ges
+  [running] causal3dident/pcbm/notears ...
+  [cached]  causal3dident/supervised/pc
+  [cached]  causal3dident/supervised/ges
+  [running] causal3dident/supervised/notears ...
+  [cached]  causal3dident/ica/pc
+  [running] causal3dident/ica/ges ...
+  [running] causal3dident/ica/notears ...
+  [cached]  causal3dident/pca/pc
+  [running] causal3dident/pca/ges ...
+  [running] causal3dident/pca/notears ...
+  [cached]  causal3dident/rp/pc
+  [cached]  causal3dident/rp/ges
+  [running] causal3dident/rp/notears ...
+
+=== Results ===
+      dataset       repr    algo  shd_mean  precision_mean  f1_mean  icc
+causal3dident        ica     ges     10.00        0.000000 0.000000  NaN
+causal3dident        ica notears     10.00        0.000000 0.000000  NaN
+causal3dident        ica      pc     11.73        0.080000 0.033512  NaN
+causal3dident        pca     ges     10.02        0.000000 0.000000  NaN
+causal3dident        pca notears     10.00        0.000000 0.000000  NaN
+causal3dident        pca      pc     12.02        0.070357 0.030210  NaN
+causal3dident       pcbm     ges     26.35        0.184492 0.266464  NaN
+causal3dident       pcbm notears     10.00        0.000000 0.000000  NaN
+causal3dident       pcbm      pc     21.51        0.185084 0.239216  NaN
+causal3dident         rp     ges     26.18        0.146130 0.203213  NaN
+causal3dident         rp notears     10.00        0.000000 0.000000  NaN
+causal3dident         rp      pc     24.21        0.172812 0.236400  NaN
+causal3dident supervised     ges     12.02        0.124167 0.073036  NaN
+causal3dident supervised notears     10.96        0.000000 0.000000  NaN
+causal3dident supervised      pc     13.76        0.216139 0.167600  NaN
+
+Saved: data\results\results.csv

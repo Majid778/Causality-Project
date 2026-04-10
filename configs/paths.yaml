@@ -1,0 +1,8 @@
+project_root: "."
+data_dir: "data"
+raw_dir: "data/raw"
+# Actual locations of downloaded datasets (user-placed, not in data/raw/)
+causal3dident_dir: "data/3DINDENT_DATA"
+cub200_dir: "data/CUB_2011_DATA"
+embeddings_dir: "data/embeddings"
+results_dir: "data/results"

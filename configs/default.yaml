@@ -1,0 +1,29 @@
+data:
+  # Primary benchmark: iCITRIS Causal3DIdent (10-edge ground-truth DAG)
+  citris_causal3dident:
+    zenodo_url: "https://zenodo.org/records/6570441/files/Instantaneous_Temporal_Causal3dIdent.zip"
+    raw_dir: "data/raw/citris_causal3dident"
+    n_latents: 9
+    n_edges: 10
+    image_size: 64
+  # Supplementary: original Causal3DIdent (independent latents, false-positive analysis)
+  causal3dident_original:
+    zenodo_url: "https://zenodo.org/record/4784282/files/trainset.tar.gz"
+    raw_dir: "data/raw/causal3dident"
+    n_images: 252000
+    n_latents: 9
+  cub200:
+    download_url: "https://data.caltech.edu/records/65de6-vp158/files/CUB_200_2011.tgz"
+    raw_dir: "data/raw/cub200"
+    n_attributes: 10
+    n_images: 11788
+embeddings:
+  model: "RN50"
+  pretrained: "openai"
+  batch_size: 256
+  embedding_dim: 1024
+  output_dir: "data/embeddings"
+  citris_causal3dident_file: "citris_causal3dident_clip_rn50.npy"
+  causal3dident_original_file: "causal3dident_clip_rn50.npy"
+  cub200_file: "cub200_clip_rn50.npy"
+random_seed: 42

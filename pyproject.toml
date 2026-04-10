@@ -1,0 +1,14 @@
+[project]
+name = "causal-benchmark"
+version = "0.1.0"
+description = "Causal Structure Recovery Benchmark: CLIP-derived semantic vs statistical representations"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+timeout = 120
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.backends._legacy:_Backend"

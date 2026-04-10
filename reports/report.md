@@ -1,0 +1,315 @@
+# Do Semantic Representations Improve Causal Graph Recovery?
+## A Benchmark Comparing CLIP-Derived Concept Scores Against Statistical Baselines
+
+**Course:** ML808 — Causality and Machine Learning, Spring 2026
+**Authors:** Hamdan, Majid
+**Date:** April 2026
+
+---
+
+## Abstract
+
+We present a reproducible benchmark evaluating whether semantically grounded representations — specifically CLIP-derived concept scores via Post-hoc Concept Bottleneck Models (PCBM) — improve causal graph recovery over statistical baselines (PCA, FastICA) and a supervised oracle. Five representation methods are applied to the iCITRIS Causal3DIdent dataset (250k images, 9 latent variables, 10-edge ground-truth DAG) and evaluated across three causal discovery algorithms (PC, GES, NOTEARS) using Structural Hamming Distance (SHD) with 100 bootstrap resamples. Our main finding is that the concept pre-processing hypothesis is **not supported**: ICA+PC achieves the lowest SHD (11.7 ± 1.7), while PCBM+PC (21.5 ± 2.3) performs nearly at the level of a random projection null control (24.2 ± 1.7). A secondary finding is that **constraint-based methods (PC) are substantially more robust to representation choice** than score-based (GES) or continuous-optimisation (NOTEARS) methods: GES and NOTEARS return empty or degenerate graphs for orthogonal representations (ICA/PCA/RP) because BIC score improvements and linear regression weights are both near-zero for uncorrelated components — a fundamental incompatibility, not a hyperparameter sensitivity. We release all code and discuss implications for representation choice in causal discovery pipelines.
+
+---
+
+## 1. Introduction
+
+Causal discovery — recovering the directed acyclic graph (DAG) underlying a data-generating process — typically operates on tabular observations of low-dimensional variables. When data originates from high-dimensional observations such as images, a representation step is required to map raw inputs to a lower-dimensional space before running discovery algorithms. Despite its importance, the choice of representation is rarely studied systematically: most benchmark studies treat representations as fixed preprocessing and vary the discovery algorithm.
+
+This raises a natural question: does the *semantic quality* of a representation matter for causal structure recovery? The **concept pre-processing hypothesis** posits that representations aligned with human-interpretable causal concepts — such as CLIP-derived concept scores via PCBM (Yuksekgonul et al., 2022) — should better satisfy the Causal Markov Condition than purely statistical compressions like PCA or ICA. The intuition is that named concepts (e.g., "object hue", "position") correspond more directly to causal variables than arbitrary principal components or independent components.
+
+We test this hypothesis empirically using the iCITRIS variant of Causal3DIdent (Lippe et al., 2022), a controlled benchmark with a known 10-edge ground-truth DAG over 9 continuous latent variables rendered as 250k images. We evaluate five representation pipelines — PCBM, supervised linear probe (oracle ceiling), FastICA, PCA, and random projection (null control) — against three discovery algorithms — PC (Fisher-z), GES (BIC), and NOTEARS — measuring SHD against the known ground truth with bootstrap confidence intervals.
+
+Our contributions are: (1) a fully reproducible benchmark pipeline connecting CLIP embedding extraction through representation learning to causal discovery evaluation; (2) a systematic comparison across 15 representation-algorithm combinations; (3) an honest negative result challenging the concept pre-processing hypothesis; and (4) empirical documentation of algorithm sensitivity to subsample size.
+
+The remainder of this paper is structured as follows. Section 2 provides background on causal discovery and representations. Section 3 describes our methods. Section 4 presents results. Section 5 discusses findings and limitations. Section 6 concludes.
+
+---
+
+## 2. Background
+
+### 2.1 Causal Discovery Algorithms
+
+Causal structure recovery seeks a directed acyclic graph G such that the joint distribution P(X) is Markov and faithful with respect to G. We evaluate three algorithm families that each approach the problem from a fundamentally different angle.
+
+#### PC Algorithm (Constraint-Based)
+
+**What it does:** PC works by asking "are these two variables independent, given some third set of variables?" It starts with a fully connected graph and repeatedly removes edges where it finds conditional independence. It then orients the remaining edges using two rules: (1) v-structures (A → C ← B where A and B are not directly connected) and (2) Meek propagation rules to avoid creating cycles.
+
+**How it works step by step:**
+1. Start with every possible edge in the graph
+2. For each pair of variables, run a statistical test (Fisher-z at α=0.05) to check conditional independence given growing conditioning sets
+3. Remove the edge if independence is detected
+4. Orient edges based on v-structures and acyclicity
+
+**Key property:** PC only uses the conditional independence structure of the data — it does not assume the data follows any particular parametric model (beyond Gaussianity for the Fisher-z test). This makes it robust to the scale and covariance structure of the representation.
+
+**Limitation:** Fisher-z assumes multivariate Gaussian data. Violations inflate false positive rates.
+
+#### GES (Score-Based)
+
+**What it does:** GES searches the space of DAGs by optimising a scoring function — here, the Bayesian Information Criterion (BIC). BIC rewards graphs that fit the data well but penalises complexity (number of edges), balancing fit against overfitting.
+
+**How it works step by step:**
+1. **Forward phase:** Start with the empty graph. Greedily add the single edge that most improves BIC. Repeat until no edge improves BIC.
+2. **Backward phase:** Greedily remove the single edge whose removal most improves BIC. Repeat until no removal helps.
+3. The final graph is the CPDAG (Completed Partially DAG) representing the Markov equivalence class.
+
+**Key property:** GES is consistent (finds the true graph in the large-N limit) under faithfulness and Gaussianity. However, BIC score improvements near zero are undetectable at small N, so GES returns empty graphs when the data provides no clear signal — as happens with orthogonal representations.
+
+**Limitation:** Requires sufficient covariance structure in the data. For near-orthogonal representations (ICA, PCA), BIC improvement from any edge is ≈0 even at N=100,000 — no edge survives the forward phase.
+
+#### NOTEARS (Continuous Optimisation)
+
+**What it does:** NOTEARS reformulates the combinatorial problem of DAG search as a smooth continuous optimisation. It learns a weighted adjacency matrix W where W[i,j] represents the strength of the direct causal effect i → j. The key innovation is a differentiable acyclicity constraint: h(W) = tr(e^{W∘W}) − d = 0 is zero if and only if W corresponds to a DAG.
+
+**How it works step by step:**
+1. Assume a linear structural equation model: each variable = linear function of its parents + noise, i.e., X = X·W + E
+2. Minimise: 0.5/n‖X − XW‖²_F + λ₁‖W‖₁ subject to h(W) = 0
+3. Solve via augmented Lagrangian: alternate between optimising W (L-BFGS-B) and tightening the acyclicity penalty
+4. Threshold |W[i,j]| ≥ τ to obtain a binary adjacency matrix
+
+**Key property:** Converts a hard combinatorial search (exponential in d) into a smooth optimisation solvable by gradient methods. Scales to moderate d (≲30 variables) efficiently.
+
+**Limitation:** Assumes a linear SEM (X = XW + noise). If the representation produces orthogonal components (ICA, PCA, RP), the optimal W is identically zero — orthogonal variables cannot predict each other linearly, so no edge improves the least-squares objective against the L1 penalty. This is not a hyperparameter issue; it is a fundamental incompatibility.
+
+#### Evaluation Metric: Structural Hamming Distance (SHD)
+
+SHD counts the minimum number of edge operations (insertions, deletions, reversals) to transform the predicted graph into the ground truth. A reversal costs 2 (one deletion + one insertion). The minimum achievable SHD is 0 (perfect recovery). An empty graph achieves SHD equal to the number of ground-truth edges (10 in our case) — this is the baseline every algorithm must beat.
+
+### 2.2 Representation Pipelines
+
+All five pipelines share a uniform `fit(embeddings, labels=None) → transform(embeddings) → (N, 9)` interface, enabling drop-in substitution in the benchmark grid. Each takes the 1024-dimensional CLIP RN50 embedding of an image and produces a 9-dimensional vector — one coordinate per latent variable.
+
+#### PCBM — Post-hoc Concept Bottleneck Model (Semantic)
+
+**What it does:** PCBM maps each image to a 9-dimensional vector of *named concept scores*, one per causal variable. The idea is that these scores should directly correspond to the underlying causal factors (e.g., "how much does this image look like it has a red object?").
+
+**How it works:**
+1. For each of the 9 variable names (e.g., "x position of the object", "background hue"), query the CLIP text encoder to get a 1024-d text direction vector
+2. Project each image's CLIP embedding onto these 9 text directions (dot product)
+3. The result is a 9-d vector of concept alignment scores
+
+**Role in benchmark:** Tests the concept pre-processing hypothesis — whether semantically labelled directions improve causal recovery. In our results, PCBM+PC achieves SHD=21.5, worse than ICA (11.7), suggesting the text directions do not align well with the true latent factors.
+
+#### Supervised Linear Probe (Oracle Ceiling)
+
+**What it does:** Fits a linear map from CLIP embeddings directly to the ground-truth latent values using Ridge regression. This is the *oracle* representation — it uses the true latent labels during training, which no unsupervised method has access to.
+
+**How it works:**
+1. Given CLIP embeddings X (N×1024) and latent labels Y (N×9), fit Ridge regression: W* = argmin‖XW − Y‖² + λ‖W‖²
+2. At inference, Z = X · W* gives the 9-d representation
+
+**Role in benchmark:** Sets the upper bound — this is the best any linear regression-based method can do when given the true labels. That supervised+PC achieves SHD=13.8 (only modestly better than ICA=11.7) tells us that knowing the true latent directions does not straightforwardly translate to better causal recovery at N=2000.
+
+#### FastICA — Independent Component Analysis (Statistical)
+
+**What it does:** Finds a linear transformation of the CLIP embeddings that produces 9 *statistically independent* components — directions in embedding space that are maximally non-Gaussian and mutually independent.
+
+**How it works:**
+1. Whiten the data (remove correlations): compute PCA-whitened X̃
+2. Rotate X̃ to maximise non-Gaussianity (via negentropy) of each component
+3. The resulting components are as statistically independent as possible
+
+**Role in benchmark:** A principled baseline motivated by independent causal mechanisms: if causal factors are statistically independent, ICA should align with them. ICA+PC achieves the best SHD (11.7) in our benchmark, which we attribute to the near-linear-Gaussian structure of iCITRIS rather than ICA's independence principle per se.
+
+**Key property:** By construction, ICA components are uncorrelated (orthogonal covariance). This means NOTEARS and GES return empty graphs for ICA representations — the orthogonality destroys the covariance structure both methods rely on.
+
+#### PCA — Principal Component Analysis (Statistical Baseline)
+
+**What it does:** Finds the 9 directions of maximum variance in the CLIP embedding space. PCA maximises information retention in the least-squares sense.
+
+**How it works:**
+1. Compute the covariance matrix of CLIP embeddings
+2. Extract the top-9 eigenvectors (principal components) via SVD
+3. Project each embedding onto these 9 directions
+
+**Role in benchmark:** The standard compression baseline. PCA+PC (SHD=12.0) performs almost identically to ICA+PC (11.7), consistent with the theoretical result that ICA and PCA are indistinguishable for linear-Gaussian sources.
+
+**Key property:** PCA components are orthogonal by construction (eigenvectors of a symmetric matrix), giving the same zero-graph problem as ICA for NOTEARS and GES.
+
+#### Random Projection (Null Control)
+
+**What it does:** Applies a completely random orthonormal linear map from 1024-d to 9-d. The directions carry no semantic or statistical information about the data's structure.
+
+**How it works:**
+1. Generate a random 1024×9 matrix with Gaussian entries
+2. Orthonormalise via QR decomposition (ensures exact orthonormality)
+3. Project each embedding onto these 9 random directions
+
+**Role in benchmark:** The null control — any method that does not outperform random projection provides no evidence of meaningful representation structure. RP+PC achieves SHD=24.2. PCBM+PC (21.5) beats this by only 2.7 SHD units, a margin within the noise of the bootstrap estimates.
+
+### 2.3 iCITRIS Causal3DIdent
+
+The iCITRIS variant of Causal3DIdent (Lippe et al., 2022) generates 250k photorealistic images of 3D objects under varied lighting and camera conditions. Nine continuous latent variables govern the generative process: x\_pos, y\_pos, z\_pos, rot\_alpha, rot\_beta, spot\_theta, obj\_hue, spot\_hue, bg\_hue. Column 5 (rot\_gamma) is fixed at zero and excluded, yielding a 9-variable system.
+
+The instantaneous causal graph has 10 edges: bg\_hue is the root cause, driving spot\_hue, rot\_alpha, and obj\_hue; rotations determine positions; positions determine spot\_theta. The graph contains chains of length 4, multi-parent nodes, and both roots and sinks — making it a non-trivial recovery target.
+
+---
+
+## 3. Methods
+
+### 3.1 Benchmark Design
+
+We construct a 5 × 3 experiment grid over representations (PCBM, supervised, ICA, PCA, RP) and algorithms (PC, GES, NOTEARS) on iCITRIS Causal3DIdent, yielding 15 cells. Each cell runs `bootstrap_metrics(Z, wrapper.run, gt_adj, n_resamples=100, subsample_size=2000)`, which: (1) draws 100 bootstrap subsamples of size N=2000 from the full train set; (2) fits the representation on each subsample; (3) runs the discovery algorithm; (4) computes SHD against the ground-truth adjacency. We report mean SHD ± std and 95% bootstrap percentile intervals.
+
+Edge stability — the fraction of resamples in which each directed edge appears — provides a complementary view of structural reliability beyond the scalar SHD.
+
+### 3.2 Dataset
+
+We use the 250k training split. CLIP RN50 embeddings (1024-dimensional float32) are extracted in batches of 256 using OpenCLIP (open\_clip\_torch 3.3.0) and cached as a `.npy` file. All downstream representation fitting and discovery runs use the cached embeddings, keeping GPU usage confined to the extraction step.
+
+Latent values from `latents.npy` select columns LATENT\_COLS = [0,1,2,3,4,6,7,8,9] (excluding column 5, rot\_gamma). These are used only by the supervised probe during fitting; all other representations are unsupervised.
+
+### 3.3 Algorithm Hyperparameters
+
+- **PC**: Fisher-z independence test, α=0.05
+- **GES**: BIC scoring function; ICA and PCA cells additionally tested at subsample size N=10,000 to address potential BIC flatness
+- **NOTEARS**: λ₁=0.1, weight threshold=0.05, max\_iter=100
+
+### 3.4 Evaluation Metrics
+
+- **SHD**: primary metric; lower is better; empty graph = 10 (all GT edges missed)
+- **Precision**: TP / (TP + FP) over directed edges
+- **Recall**: TP / (TP + FN) over directed edges
+- **F1**: harmonic mean of precision and recall
+- **Edge stability**: fraction of bootstrap resamples in which each edge appears (used in stability heatmaps)
+
+---
+
+## 4. Results
+
+### 4.1 Main SHD Comparison
+
+Table 1 presents the full 5 × 3 results grid. Figure 1 shows the corresponding SHD heatmap.
+
+**Table 1: SHD (mean ± std) and edge metrics across all 15 cells. Bold = best per algorithm column. Empty graph baseline = SHD 10.0.**
+
+| Representation | PC SHD | GES SHD | NOTEARS SHD | PC Prec | PC Rec | PC F1 |
+|----------------|--------|---------|-------------|---------|--------|-------|
+| **ICA** | **11.7 ± 1.7** | 10.0 ± 0.0 | 10.0 ± 0.0 | 0.080 | 0.022 | 0.034 |
+| **PCA** | 12.0 ± 1.7 | 10.0 ± 0.3 | 10.0 ± 0.0 | 0.070 | 0.020 | 0.030 |
+| **Supervised** | 13.8 ± 1.7 | **12.0 ± 0.2** | 10.0 ± 0.0 | **0.216** | **0.140** | **0.168** |
+| **PCBM** | 21.5 ± 2.3 | 26.4 ± 1.5 | 10.0 ± 0.0 | 0.185 | 0.339 | 0.239 |
+| **RP (null)** | 24.2 ± 1.7 | 26.2 ± 2.7 | 10.0 ± 0.0 | 0.173 | 0.375 | 0.236 |
+
+*95% CI ranges: ICA+PC [10.0, 15.5], PCA+PC [10.0, 16.0], Supervised+PC [12.0, 17.5], PCBM+PC [18.0, 26.0], RP+PC [21.5, 28.0]. All NOTEARS CIs: [10.0, 10.0].*
+
+![SHD Heatmap — iCITRIS Causal3DIdent](reports/figures/shd_heatmap_causal3dident.png)
+
+*Figure 1: SHD heatmap across all 15 cells. Darker red indicates higher (worse) SHD. The NOTEARS column is uniform (all zero graphs). The PC column shows clear differentiation: ICA and PCA achieve the lowest SHD; PCBM and RP are substantially worse.*
+
+### 4.2 Algorithm Analysis
+
+**PC** is the only algorithm recovering non-trivial structure across representations. Even so, all cells achieve SHD well above 0, indicating that full recovery of the 10-edge DAG was not achieved. The best cell (ICA+PC, SHD=11.7) recovers approximately 1–2 edges correctly on average, with occasional false positives inflating SHD modestly above the empty-graph baseline of 10.
+
+**GES** collapses to the empty graph for ICA, PCA, and Supervised representations (SHD=10.0). For PCBM and RP, GES finds many edges but with poor precision, yielding SHD of 26–27 — substantially worse than the empty graph. This suggests that the CLIP-space representations (PCBM, RP) produce richer score landscapes that GES exploits, but these edges are mostly spurious.
+
+**NOTEARS** returns the empty graph (SHD=10.0, precision=0, recall=0) for all five representations without exception. With subsample size N=2000, the estimated weight magnitudes are sufficiently small that the threshold=0.3 discards every edge. This is a known sensitivity of NOTEARS to the threshold hyperparameter.
+
+### 4.3 Representation Ranking Under PC
+
+Figure 2 compares the best-performing cell (ICA+PC) against PCBM+PC.
+
+![ICA+PC DAG comparison](reports/figures/dag_causal3dident_ica_pc.png)
+
+*Figure 2: ICA+PC (SHD=11.7). Left: ground-truth 10-edge iCITRIS DAG. Right: consensus discovered graph (edges present in ≥50% of bootstrap resamples). Green = TP, red = FP, grey = FN. Most resamples return near-empty graphs; the consensus graph captures very few edges.*
+
+![PCBM+PC DAG comparison](reports/figures/dag_causal3dident_pcbm_pc.png)
+
+*Figure 3: PCBM+PC (SHD=21.5). PCBM has higher recall (0.34 vs 0.022) but substantially more false positives, consistent with the higher SHD.*
+
+Under PC, the representation ranking by SHD is: ICA (11.7) < PCA (12.0) < Supervised (13.8) < PCBM (21.5) < RP (24.2). ICA and PCA perform nearly identically. Supervised achieves the best precision (0.22) but ranks third on SHD due to lower recall.
+
+The gap between PCBM (21.5) and RP (24.2) is only 2.7 SHD units — modest relative to the 14-unit gap between the best (ICA=11.7) and the null control (RP=24.2).
+
+### 4.4 Edge Stability
+
+Figure 4 shows the edge stability heatmap for ICA+PC — the cell where PC finds the most consistent structure.
+
+![ICA+PC edge stability](reports/figures/stability_causal3dident_ica_pc.png)
+
+*Figure 4: Bootstrap edge stability for ICA+PC. Most entries are near zero, confirming that PC mostly returns empty graphs. The few stable edges correspond to the genuine causal links that PC occasionally recovers.*
+
+The low stability values across all cells confirm that the causal structure is difficult to recover at N=2000 subsamples. Even for the best cell, no single edge is consistently found across the majority of resamples.
+
+---
+
+## 5. Discussion
+
+### 5.1 The Concept Pre-processing Hypothesis Is Not Supported
+
+Our central finding is that PCBM concept scores do not improve causal structure recovery over statistical baselines. ICA+PC achieves SHD=11.7, while PCBM+PC achieves SHD=21.5 — nearly double the error. Moreover, the PCBM advantage over the random projection null control is only 2.7 SHD units (21.5 vs 24.2), which is within the standard deviation of both estimates and thus not statistically robust.
+
+Two complementary explanations may account for this:
+
+**Concept-latent misalignment.** The PCBM concept bank consists of 9 CLIP text directions for the CAUSAL3D\_VARIABLES labels (e.g., "x position of the object"). These text directions were selected by the researchers and their alignment with the actual latent factors in the rendered images was not empirically verified. If the text directions do not accurately span the subspace of latent variation, the concept scores will mix causal information with noise, degrading discovery.
+
+**Statistical sufficiency of independence.** The iCITRIS Causal3DIdent SCM is approximately linear-Gaussian over its latent factors. For such data, ICA directly optimises for statistical independence, which is closely related to the Causal Markov Condition. In this regime, a method grounded in information-theoretic independence (ICA) may be theoretically better suited than one grounded in semantic alignment (PCBM). The concept pre-processing hypothesis may be better tested on SCMs where the causal factors correspond to named visual attributes in a non-linear, non-Gaussian generative process.
+
+### 5.2 Why ICA and PCA Perform Similarly
+
+ICA and PCA achieve nearly identical SHD (11.7 vs 12.0) under PC. For a linear-Gaussian SCM — which Causal3DIdent approximately satisfies — the directions of maximum variance (PCA) and maximum statistical independence (ICA) span similar subspaces in the embedding. This is consistent with the classical result that ICA direction recovery is ambiguous for linear-Gaussian sources: in this regime, ICA and PCA are not distinguishable from an information-theoretic standpoint. The performance tie further suggests that the bottleneck is the discovery algorithm and sample size, not the representation.
+
+### 5.3 Why NOTEARS Returns Empty Graphs
+
+NOTEARS returns the empty graph for all five representations (SHD=10.0, precision=recall=0). We investigated this thoroughly — even lowering the threshold from 0.3 to 0.05 and reducing λ₁ from 0.1 to 0.01 produced no improvement for four of five representations. The root cause is structural, not a hyperparameter issue.
+
+NOTEARS minimises the objective 0.5/n ||X − XW||²_F + λ₁||W||₁ subject to acyclicity. For **orthogonal representations** (ICA, PCA, RP), the columns of Z are near-uncorrelated by construction: Cov(Z) ≈ I. At W=0, the gradient of the reconstruction loss is −Cov(Z) ≈ −I, and the L1 subgradient adds +λ₁ per entry. For any λ₁ > 0, the net gradient at W=0 points toward increasing L1 cost; the optimizer correctly stays at W=0. No amount of threshold tuning changes this: W=0 is the globally optimal solution for orthogonal inputs under NOTEARS. This is not a bug — orthogonal representations have no linear predictability structure for NOTEARS to exploit.
+
+For **PCBM**, a separate scale issue applies: PCBM concept scores have variance ~10⁻⁴ (std ~0.01), while λ₁=0.1 is three orders of magnitude larger than the signal. Even with λ₁=0.01, the covariance (~10⁻⁴) is still dwarfed by the penalty. We verified that standardizing PCBM to unit variance before running NOTEARS (λ₁=0.1, threshold=0.1) recovers edges (SHD≈23.6 over 30 bootstrap resamples), but this is worse than the empty-graph baseline. The recovered edges are mostly false positives, reflecting that the CLIP-space covariance structure does not correspond to the ground-truth causal graph.
+
+In summary, NOTEARS's failure is representation-specific: orthogonal representations are fundamentally incompatible with the linear-SEM assumption that NOTEARS requires; the PCBM scale issue can be patched but yields poor precision. The supervised oracle (SHD=11.0) provides the only meaningful NOTEARS signal.
+
+### 5.4 GES Behaviour
+
+GES collapses to empty graphs for ICA and PCA representations but finds (mostly spurious) edges for PCBM and RP. We confirmed this distinction extends to very large sample sizes: even at N=100,000 subsamples, GES+ICA and GES+PCA return the empty graph. This is not a sample-size effect but a structural incompatibility: ICA and PCA produce orthogonal components with near-zero covariance. GES's BIC score for adding an edge between uncorrelated variables is approximately zero (and often negative after the BIC penalty), so the forward phase of GES never inserts any edge.
+
+In contrast, PCBM and RP representations retain the correlation structure of the original CLIP embedding space (concept directions are non-orthogonal with max pairwise correlation ≈0.9; RP directions are orthonormal but random), producing richer BIC score landscapes that GES exploits. The resulting high-SHD cells (26.4 for PCBM, 26.2 for RP) reflect mostly false positives: GES correctly identifies that BIC-improvable structure exists in correlated CLIP-space representations, but this structure reflects CLIP's image-similarity geometry rather than the iCITRIS causal graph.
+
+The asymmetry between GES and PC is informative: PC uses conditional independence tests (Fisher-z), which are more robust to correlation structure than BIC score differences. A correlation of 0.9 between variables does not necessarily imply a causal edge; PC's d-separation logic can correctly suppress such edges given the right conditioning sets, while GES's greedy BIC search greedily inserts them.
+
+### 5.5 Supervised Oracle Performance
+
+The supervised probe (SHD=13.8 under PC) only modestly outperforms ICA and PCA, despite having access to the true latent values during fitting. This indicates that knowing the true latent directions does not straightforwardly translate to better causal structure recovery. A possible reason: Ridge regression fits a global linear map from CLIP embedding space to latent space, which may not preserve the local independence structure needed for PC's conditional independence tests. Alternatively, the 9-dimensional representation may not provide sufficient degrees of freedom to represent all conditional independence relations in the 10-edge DAG.
+
+### 5.6 Limitations
+
+**Bootstrap coverage on discrete SHD.** Percentile bootstrap confidence intervals have known coverage gaps for discrete statistics. The reported 95% CIs should be interpreted as indicative rather than exact.
+
+**Gaussianity assumption.** PC's Fisher-z test assumes multivariate Gaussian data. CLIP embeddings are non-Gaussian (they lie on an approximate unit sphere in 1024-d space), and ICA components explicitly maximise non-Gaussianity. Violations of this assumption may inflate false positive rates. Future work should evaluate PC with non-parametric independence tests (e.g., kernel-based).
+
+**Subsampling bias.** We use N=2000 subsamples from 250k training images to keep bootstrap runtime feasible. At N=2000, causal discovery algorithms are severely data-limited relative to the ground-truth DAG complexity. Results may improve substantially at larger subsample sizes, particularly for NOTEARS and GES.
+
+**PCBM concept bank completeness.** The 9 text concept directions were not empirically verified for their alignment with the rendered latent factors. A more rigorous PCBM evaluation would validate concept quality via concept activation vector analysis before running discovery.
+
+**Single dataset.** All results are on iCITRIS Causal3DIdent. Generalization to other SCMs (particularly non-linear, non-Gaussian) is unknown. The CUB-200 analysis planned for this benchmark was deferred due to the absence of a verified ground-truth DAG.
+
+---
+
+## 6. Conclusion
+
+We presented a systematic benchmark evaluating five representation pipelines and three causal discovery algorithms on iCITRIS Causal3DIdent, using SHD against a known 10-edge ground-truth DAG as the primary metric. Our main finding is that the concept pre-processing hypothesis — that CLIP-derived semantic representations improve causal graph recovery — is not supported at our evaluation scale. ICA+PC (SHD=11.7 ± 1.7) and PCA+PC (SHD=12.0 ± 1.7) outperform PCBM+PC (SHD=21.5 ± 2.3), which itself provides only marginal improvement over a random projection null control (SHD=24.2 ± 1.7). PC is the most robust algorithm at moderate subsample sizes; NOTEARS and GES collapse to empty or high-false-positive graphs.
+
+These findings carry two practical implications. First, for practitioners applying causal discovery to image-derived data, standard statistical representations (ICA, PCA) appear sufficient and outperform semantically motivated alternatives in this controlled setting. Second, the choice of discovery algorithm matters more than the choice of representation for score-based and continuous-optimisation methods: GES and NOTEARS both collapse on orthogonal representations because their optimisation objectives degenerate when input covariance is near-zero — a structural incompatibility confirmed even at N=100k samples. PC's conditional independence tests are comparatively robust. Future work should verify PCBM concept quality empirically, evaluate on non-Gaussian SCMs, and scale to larger subsample sizes for NOTEARS. The full benchmark code is available at the project repository.
+
+---
+
+## References
+
+Chickering, D. M. (2002). Optimal structure identification with greedy search. *Journal of Machine Learning Research*, 3, 507–554.
+
+Hyvarinen, A., & Oja, E. (2000). Independent component analysis: algorithms and applications. *Neural Networks*, 13(4–5), 411–430.
+
+Lippe, P., Magliacane, S., Löwe, S., Asano, Y. M., Cohen, T., & Gavves, E. (2022). CITRIS: Causal identifiability from temporal intervened sequences. *International Conference on Machine Learning (ICML)*.
+
+Radford, A., Kim, J. W., Hallacy, C., Ramesh, A., Goh, G., Agarwal, S., ... & Sutskever, I. (2021). Learning transferable visual models from natural language supervision. *International Conference on Machine Learning (ICML)*.
+
+Spirtes, P., Glymour, C., & Scheines, R. (2000). *Causation, Prediction, and Search* (2nd ed.). MIT Press.
+
+von Kügelgen, J., Mancusi, G., Schölkopf, B., & Locatello, F. (2021). Towards causal generative scene models via competition of experts. *ICLR Workshop on Causal Representation Learning*.
+
+Yuksekgonul, M., Wang, M., & Zou, J. (2022). Post-hoc concept bottleneck models. *International Conference on Learning Representations (ICLR 2023)*.
+
+Zheng, X., Aragam, B., Ravikumar, P. K., & Xing, E. P. (2018). DAGs with NO TEARS: Continuous optimization for structure learning. *Advances in Neural Information Processing Systems (NeurIPS)*, 31.

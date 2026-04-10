@@ -1,0 +1,195 @@
+"""CLI entry point for the experiment grid runner.
+
+Usage:
+    python -m src.experiments.run_grid [options]
+
+Options:
+    --datasets      causal3dident cub200 (default: causal3dident)
+    --split         train or test for Causal3DIdent (default: train)
+    --n_resamples   number of bootstrap resamples (default: 500)
+    --subsample_size  resample size; default uses all N samples
+    --results_dir   output directory for checkpoint JSONs (default: data/results)
+    --repr          subset of repr names to run (default: all 5)
+    --algo          subset of algo names to run (default: all 3)
+"""
+
+import argparse
+import numpy as np
+from pathlib import Path
+
+# Causal3DIdent: col 5 (rot_gamma) is excluded per iCITRIS spec.
+LATENT_COLS = [0, 1, 2, 3, 4, 6, 7, 8, 9]
+
+
+def load_causal3dident_data(data_dir="data", split="train"):
+    """Load Causal3DIdent embeddings, latent labels, and ground-truth DAG.
+
+    Extracts CLIP embeddings lazily: if the .npy cache exists it is loaded
+    directly; otherwise embedding extraction is run first.
+
+    Args:
+        data_dir: Project data directory (contains 3DINDENT_DATA/ subdir).
+        split: "train" or "test".
+
+    Returns:
+        Tuple of (embeddings, labels, gt_adj) where
+        - embeddings: (N, 1024) float32 CLIP embeddings
+        - labels: (N, 9) float32 latent values (LATENT_COLS selected)
+        - gt_adj: (9, 9) int binary adjacency matrix
+    """
+    data_dir = Path(data_dir)
+    emb_path = data_dir / "embeddings" / f"causal3dident_{split}.npy"
+
+    if emb_path.exists():
+        embeddings = np.load(emb_path).astype(np.float32)
+    else:
+        from src.data.causal3dident import load_causal3dident_images
+        from src.data.embeddings import extract_clip_embeddings
+        # Point at the split-specific images directory to avoid mixing train+test
+        img_dir = data_dir / "3DINDENT_DATA" / f"3dident_{split}" / "3dident" / split / "images"
+        img_paths = load_causal3dident_images(img_dir)
+        emb_path.parent.mkdir(parents=True, exist_ok=True)
+        embeddings = extract_clip_embeddings(img_paths, emb_path)
+
+    # Load latents and select active columns
+    latents_path = (
+        data_dir / "3DINDENT_DATA"
+        / f"3dident_{split}" / "3dident" / split / "latents.npy"
+    )
+    latents_all = np.load(latents_path).astype(np.float32)
+    labels = latents_all[:, LATENT_COLS]  # (N, 9)
+
+    from src.data.ground_truth import get_causal3dident_ground_truth
+    gt_adj, _ = get_causal3dident_ground_truth()
+
+    return embeddings, labels, gt_adj
+
+
+def load_cub200_data(data_dir="data"):
+    """Load CUB-200 embeddings, projected attribute labels, and ground-truth DAG.
+
+    Extracts CLIP embeddings lazily if the cache does not exist.
+
+    Args:
+        data_dir: Project data directory (contains CUB_2011_DATA/ subdir).
+
+    Returns:
+        Tuple of (embeddings, labels, gt_adj) where
+        - embeddings: (N, 1024) float32 CLIP embeddings
+        - labels: (N, 10) float32 expert attribute group scores
+        - gt_adj: (10, 10) int binary adjacency matrix
+    """
+    data_dir = Path(data_dir)
+    emb_path = data_dir / "embeddings" / "cub200.npy"
+
+    if emb_path.exists():
+        embeddings = np.load(emb_path).astype(np.float32)
+    else:
+        from src.data.cub200 import load_cub200_images
+        from src.data.embeddings import extract_clip_embeddings
+        cub_dir = data_dir / "CUB_2011_DATA"
+        img_paths = load_cub200_images(cub_dir)
+        emb_path.parent.mkdir(parents=True, exist_ok=True)
+        embeddings = extract_clip_embeddings(img_paths, emb_path)
+
+    # Load attribute matrix and project to 10 expert group scores
+    from src.data.cub200 import load_cub200_attributes, EXPERT_ATTRIBUTE_GROUPS
+    from src.data.ground_truth import CUB200_VARIABLES
+    cub_dir = data_dir / "CUB_2011_DATA"
+    attr_matrix, attr_names = load_cub200_attributes(cub_dir)
+    N = attr_matrix.shape[0]
+    labels = np.zeros((N, 10), dtype=np.float32)
+    for i, var in enumerate(CUB200_VARIABLES):
+        prefix = EXPERT_ATTRIBUTE_GROUPS[var]
+        cols = [j for j, name in enumerate(attr_names) if prefix in name]
+        if cols:
+            labels[:, i] = attr_matrix[:, cols].mean(axis=1)
+
+    from src.data.ground_truth import get_cub200_ground_truth
+    gt_adj, _ = get_cub200_ground_truth()
+
+    return embeddings, labels, gt_adj
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Run causal discovery experiment grid (5 repr × 3 algo × datasets)"
+    )
+    parser.add_argument(
+        "--datasets", nargs="+", default=["causal3dident"],
+        choices=["causal3dident", "cub200"],
+        help="Datasets to run (default: causal3dident)",
+    )
+    parser.add_argument(
+        "--split", default="train", choices=["train", "test"],
+        help="Causal3DIdent split to use (default: train)",
+    )
+    parser.add_argument(
+        "--n_resamples", type=int, default=500,
+        help="Bootstrap resamples per cell (default: 500)",
+    )
+    parser.add_argument(
+        "--subsample_size", type=int, default=None,
+        help="Default resample size per bootstrap draw (default: full N)",
+    )
+    parser.add_argument(
+        "--ges_subsample_size", type=int, default=None,
+        help="Override subsample size for GES only (default: same as --subsample_size)",
+    )
+    parser.add_argument(
+        "--results_dir", default="data/results",
+        help="Output directory for checkpoint JSONs (default: data/results)",
+    )
+    parser.add_argument(
+        "--repr", nargs="+", default=None,
+        help="Repr names to run (default: all 5)",
+    )
+    parser.add_argument(
+        "--algo", nargs="+", default=None,
+        help="Algo names to run (default: all 3)",
+    )
+    args = parser.parse_args()
+
+    from src.experiments.grid import run_all_cells, build_results_table
+
+    for dataset_name in args.datasets:
+        print(f"\n=== {dataset_name} ===")
+        if dataset_name == "causal3dident":
+            X, labels, gt_adj = load_causal3dident_data(split=args.split)
+        else:
+            X, labels, gt_adj = load_cub200_data()
+
+        print(f"  X: {X.shape}  gt_adj edges: {int(gt_adj.sum())}")
+
+        subsample_size_map = (
+            {"ges": args.ges_subsample_size}
+            if args.ges_subsample_size is not None
+            else None
+        )
+
+        run_all_cells(
+            X,
+            gt_adj,
+            results_dir=args.results_dir,
+            labels=labels,
+            dataset=dataset_name,
+            n_resamples=args.n_resamples,
+            subsample_size=args.subsample_size,
+            subsample_size_map=subsample_size_map,
+            repr_names=args.repr,
+            algo_names=args.algo,
+        )
+
+    df = build_results_table(args.results_dir)
+    print("\n=== Results ===")
+    print(
+        df[["dataset", "repr", "algo", "shd_mean", "precision_mean", "f1_mean", "icc"]]
+        .to_string(index=False)
+    )
+    csv_path = Path(args.results_dir) / "results.csv"
+    df.to_csv(csv_path, index=False)
+    print(f"\nSaved: {csv_path}")
+
+
+if __name__ == "__main__":
+    main()
