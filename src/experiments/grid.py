@@ -1,4 +1,4 @@
-"""Experiment grid runner: 5 repr x 4 algo x 2 datasets = 40 cells.
+"""Experiment grid runner: 6 repr x 4 algo x 2 datasets = 48 cells.
 
 Each cell runs bootstrap_metrics() and checkpoints the result to disk as
 {dataset}_{repr}_{algo}.json so interrupted runs can be resumed.
@@ -8,7 +8,7 @@ import json
 import numpy as np
 from pathlib import Path
 
-REPR_NAMES = ["pcbm", "supervised", "ica", "pca", "rp"]
+REPR_NAMES = ["pcbm", "pcbm_cav", "supervised", "ica", "pca", "rp"]
 ALGO_NAMES = ["pc", "ges", "notears", "lingam"]
 
 # ---------------------------------------------------------------------------
@@ -18,6 +18,7 @@ ALGO_NAMES = ["pc", "ges", "notears", "lingam"]
 def _build_repr(repr_name, n_components=9, random_state=42):
     from src.representations import (
         PCBMRepresentation,
+        CAVBasedPCBM,
         SupervisedProbeRepresentation,
         ICARepresentation,
         PCARepresentation,
@@ -25,6 +26,7 @@ def _build_repr(repr_name, n_components=9, random_state=42):
     )
     _REPR_MAP = {
         "pcbm":       lambda n: PCBMRepresentation(n_components=n),
+        "pcbm_cav":   lambda n: CAVBasedPCBM(n_components=n, split="median", random_state=random_state),
         "supervised": lambda n: SupervisedProbeRepresentation(n_components=n),
         "ica":        lambda n: ICARepresentation(n_components=n, random_state=random_state),
         "pca":        lambda n: PCARepresentation(n_components=n, random_state=random_state),
@@ -101,6 +103,10 @@ def run_cell(
     if repr_name == "supervised":
         if labels is None:
             raise ValueError("labels required for supervised representation")
+        repr_obj.fit(X, labels)
+    elif repr_name == "pcbm_cav":
+        if labels is None:
+            raise ValueError("labels required for CAV-based PCBM representation")
         repr_obj.fit(X, labels)
     else:
         repr_obj.fit(X)
@@ -213,8 +219,8 @@ def run_all_cells(
     results = []
 
     for repr_name in reprs:
-        # Skip supervised if no labels provided
-        if repr_name == "supervised" and labels is None:
+        # Skip label-dependent representations if no labels provided
+        if repr_name in ("supervised", "pcbm_cav") and labels is None:
             continue
         for algo_name in algos:
             ckpt = results_dir / f"{dataset}_{repr_name}_{algo_name}.json"

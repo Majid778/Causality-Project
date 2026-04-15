@@ -207,7 +207,7 @@ def test_build_results_table_columns():
 # ---------------------------------------------------------------------------
 
 def test_repr_algo_constants():
-    assert len(REPR_NAMES) == 5, f"Expected 5 repr names, got {len(REPR_NAMES)}"
+    assert len(REPR_NAMES) == 6, f"Expected 6 repr names, got {len(REPR_NAMES)}"
     assert len(ALGO_NAMES) == 4, f"Expected 4 algo names, got {len(ALGO_NAMES)}"
-    assert set(REPR_NAMES) == {"pcbm", "supervised", "ica", "pca", "rp"}
+    assert set(REPR_NAMES) == {"pcbm", "pcbm_cav", "supervised", "ica", "pca", "rp"}
     assert set(ALGO_NAMES) == {"pc", "ges", "notears", "lingam"}
