@@ -48,10 +48,12 @@ class CAVBasedPCBM(BaseRepresentation):
         split: str = "median",
         C: float = 1.0,
         random_state: int = 42,
+        max_fit_samples: int = 10000,
     ) -> None:
         super().__init__(n_components)
         if split not in ("median", "quartile"):
             raise ValueError(f"split must be 'median' or 'quartile', got {split!r}")
+        self.max_fit_samples = max_fit_samples
         self.split = split
         self.C = C
         self.random_state = random_state
@@ -84,13 +86,25 @@ class CAVBasedPCBM(BaseRepresentation):
             )
 
         X = embeddings.astype(np.float32)
-        # Scale features so SVM weights have comparable magnitudes across concepts
-        self.scaler_ = StandardScaler().fit(X)
-        X_scaled = self.scaler_.transform(X)
 
-        directions = np.zeros((self.n_components, X.shape[1]), dtype=np.float32)
+        # Subsample for SVM training if dataset is large (CAV directions
+        # converge well before 252k samples; 10k is sufficient and ~25x faster)
+        rng = np.random.default_rng(self.random_state)
+        if X.shape[0] > self.max_fit_samples:
+            idx = rng.choice(X.shape[0], size=self.max_fit_samples, replace=False)
+            X_train = X[idx]
+            labels_train = labels[idx]
+        else:
+            X_train = X
+            labels_train = labels
+
+        # Scale features so SVM weights have comparable magnitudes across concepts
+        self.scaler_ = StandardScaler().fit(X_train)
+        X_scaled = self.scaler_.transform(X_train)
+
+        directions = np.zeros((self.n_components, X_train.shape[1]), dtype=np.float32)
         for i in range(self.n_components):
-            y_cont = labels[:, i]
+            y_cont = labels_train[:, i]
             if self.split == "median":
                 thresh = np.median(y_cont)
                 y_bin = (y_cont > thresh).astype(int)
