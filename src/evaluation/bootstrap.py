@@ -17,7 +17,9 @@ Usage::
 
 import numpy as np
 
-from src.evaluation.metrics import shd, edge_metrics
+from src.evaluation.metrics import (
+    shd, edge_metrics, shd_cpdag_aware, skeleton_f1, orientation_f1
+)
 
 
 def bootstrap_metrics(
@@ -60,6 +62,9 @@ def bootstrap_metrics(
     prec_vals: list[float] = []
     rec_vals: list[float] = []
     f1_vals: list[float] = []
+    shd_cpdag_vals: list[float] = []
+    skel_f1_vals: list[float] = []
+    orient_f1_vals: list[float] = []
     adj_sum = np.zeros_like(gt_adj, dtype=float)
 
     for _ in range(n_resamples):
@@ -71,6 +76,9 @@ def bootstrap_metrics(
         prec_vals.append(m["precision"])
         rec_vals.append(m["recall"])
         f1_vals.append(m["f1"])
+        shd_cpdag_vals.append(shd_cpdag_aware(pred, gt_adj))
+        skel_f1_vals.append(skeleton_f1(pred, gt_adj))
+        orient_f1_vals.append(orientation_f1(pred, gt_adj))
         adj_sum += pred
 
     shd_arr = np.array(shd_vals, dtype=float)
@@ -83,6 +91,10 @@ def bootstrap_metrics(
         "precision_mean": float(np.mean(prec_vals)),
         "recall_mean": float(np.mean(rec_vals)),
         "f1_mean": float(np.mean(f1_vals)),
+        "shd_cpdag_mean": float(np.mean(shd_cpdag_vals)),
+        "shd_cpdag_std": float(np.std(shd_cpdag_vals)),
+        "skeleton_f1_mean": float(np.mean(skel_f1_vals)),
+        "orientation_f1_mean": float(np.mean(orient_f1_vals)),
         "edge_stability": adj_sum / n_resamples,
         "n_resamples": n_resamples,
     }

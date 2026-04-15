@@ -151,10 +151,14 @@ def run_cell(
         "precision_mean": result["precision_mean"],
         "recall_mean":    result["recall_mean"],
         "f1_mean":        result["f1_mean"],
-        "icc":            icc_val,
-        "edge_stability": result["edge_stability"].tolist(),
-        "n_resamples":    n_resamples,
-        "subsample_size": effective_subsample,
+        "icc":                  icc_val,
+        "shd_cpdag_mean":       result["shd_cpdag_mean"],
+        "shd_cpdag_std":        result["shd_cpdag_std"],
+        "skeleton_f1_mean":     result["skeleton_f1_mean"],
+        "orientation_f1_mean":  result["orientation_f1_mean"],
+        "edge_stability":       result["edge_stability"].tolist(),
+        "n_resamples":          n_resamples,
+        "subsample_size":       effective_subsample,
     }
 
 
@@ -262,12 +266,14 @@ def build_results_table(results_dir):
     for ckpt in sorted(Path(results_dir).glob("*.json")):
         with open(ckpt) as f:
             cell = json.load(f)
-        records.append({
-            k: cell[k] for k in [
-                "dataset", "repr", "algo",
-                "shd_mean", "shd_std", "shd_ci_low", "shd_ci_high",
-                "precision_mean", "recall_mean", "f1_mean",
-                "icc", "n_resamples",
-            ]
-        })
+        record = {k: cell[k] for k in [
+            "dataset", "repr", "algo",
+            "shd_mean", "shd_std", "shd_ci_low", "shd_ci_high",
+            "precision_mean", "recall_mean", "f1_mean",
+            "icc", "n_resamples",
+        ]}
+        # New A15 metrics — fallback to NaN for pre-A15 checkpoints
+        for k in ["shd_cpdag_mean", "shd_cpdag_std", "skeleton_f1_mean", "orientation_f1_mean"]:
+            record[k] = cell.get(k, float("nan"))
+        records.append(record)
     return pd.DataFrame(records)

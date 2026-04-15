@@ -94,6 +94,97 @@ def orientation_f1(pred_adj: np.ndarray, gt_adj: np.ndarray) -> float:
             if (precision + recall) > 0 else 0.0)
 
 
+def shd_cpdag_aware(pred_adj: np.ndarray, gt_adj: np.ndarray) -> int:
+    """CPDAG-aware Structural Hamming Distance.
+
+    Unlike naive elementwise Hamming (the `shd` function in this module),
+    this metric does NOT double-count undirected edges in pred against a
+    directed DAG ground truth. An undirected pred edge (both pred[i,j]
+    and pred[j,i] set to 1) is treated as a single skeleton edge with
+    unknown orientation.
+
+    Counting rules, per unordered pair (i, j):
+    - gt edge missing from pred skeleton:      +1 (missing skeleton edge)
+    - pred skeleton edge missing from gt:      +1 (extra skeleton edge)
+    - both have skeleton edge, pred undirected: 0 (unknown orientation,
+      consistent with GT direction)
+    - both have skeleton edge, pred directed correctly: 0
+    - both have skeleton edge, pred directed wrong way: +1 (reversed)
+
+    This matches the standard CPDAG-aware SHD used in Tsamardinos et al.
+    (2006) and the `causal-learn` library.
+
+    Args:
+        pred_adj: (d, d) binary int predicted adjacency, may contain
+            undirected edges (bidirectional markings).
+        gt_adj:   (d, d) binary int ground-truth DAG adjacency.
+
+    Returns:
+        Non-negative integer SHD.
+    """
+    pred = pred_adj.astype(bool)
+    gt = gt_adj.astype(bool)
+    d = pred.shape[0]
+    shd_val = 0
+    for i in range(d):
+        for j in range(i + 1, d):  # unordered pair, upper triangle
+            gt_ij = bool(gt[i, j])
+            gt_ji = bool(gt[j, i])
+            pred_ij = bool(pred[i, j])
+            pred_ji = bool(pred[j, i])
+
+            gt_edge = gt_ij or gt_ji
+            pred_edge = pred_ij or pred_ji
+
+            if gt_edge and not pred_edge:
+                shd_val += 1  # missing skeleton edge
+            elif pred_edge and not gt_edge:
+                shd_val += 1  # extra skeleton edge
+            elif gt_edge and pred_edge:
+                # Both have the skeleton edge. Check orientation.
+                pred_undirected = pred_ij and pred_ji
+                if pred_undirected:
+                    # CPDAG ambiguity — consistent with any GT direction, 0 cost
+                    pass
+                else:
+                    # Pred is directed; check if it matches GT direction
+                    if (pred_ij and gt_ij) or (pred_ji and gt_ji):
+                        pass  # correct orientation
+                    else:
+                        shd_val += 1  # reversed
+    return int(shd_val)
+
+
+def skeleton_f1(pred_adj: np.ndarray, gt_adj: np.ndarray) -> float:
+    """F1 on the undirected skeleton (direction-ignoring edge recovery).
+
+    Converts both matrices to symmetric skeletons (OR with transpose) and
+    computes F1 over upper-triangular entries (each unordered pair counted
+    once).
+
+    Args:
+        pred_adj: (d, d) binary int predicted adjacency matrix.
+        gt_adj:   (d, d) binary int ground-truth adjacency matrix.
+
+    Returns:
+        F1 in [0.0, 1.0]. 0.0 when no predicted or ground-truth skeleton edges.
+    """
+    pred = pred_adj.astype(bool)
+    gt = gt_adj.astype(bool)
+    pred_sk = pred | pred.T
+    gt_sk = gt | gt.T
+    iu = np.triu_indices_from(pred_sk, k=1)
+    p = pred_sk[iu]
+    g = gt_sk[iu]
+    tp = int((p & g).sum())
+    fp = int((p & ~g).sum())
+    fn = int((~p & g).sum())
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    return (2 * precision * recall / (precision + recall)
+            if (precision + recall) > 0 else 0.0)
+
+
 def icc(
     pred_adj: np.ndarray,
     concept_quality: np.ndarray | None = None,
