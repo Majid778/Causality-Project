@@ -9,7 +9,7 @@
 
 ## Abstract
 
-We present a reproducible benchmark evaluating whether semantically grounded representations — specifically CLIP-derived concept scores via a zero-shot concept probe (a simplified variant of Post-hoc Concept Bottleneck Models, Yuksekgonul et al., 2022) — improve causal graph recovery over statistical baselines (PCA, FastICA) and a supervised oracle. Five representation methods are applied to the iCITRIS Causal3DIdent dataset (250k images, 9 latent variables, 10-edge ground-truth DAG) and evaluated across three causal discovery algorithms (PC, GES, NOTEARS) using Structural Hamming Distance (SHD) with 100 bootstrap resamples. Our main finding is that the concept pre-processing hypothesis is **partially supported**: under the naive directed-SHD metric, FastICA+PC achieves the lowest SHD (11.7 ± 1.7), while the zero-shot concept probe +PC (21.5 ± 2.3) performs nearly at the level of a random projection null control (24.2 ± 1.7). However, under the CPDAG-aware SHD metric and skeleton F1 (computed post-hoc across three seeds, §5.5 and §6.3), the picture reverses: FastICA's apparent advantage is largely a skeleton-blind metric artifact (skeleton F1 = 0.06 — essentially returning empty graphs), while the zero-shot concept probe achieves directed F1 = 0.28 — essentially tied with a supervised linear-probe oracle (0.28) — and skeleton F1 = 0.41, roughly seven times higher than FastICA's. The supervised oracle + GES achieves CPDAG-aware SHD = 9.06, the only cell in the entire grid that beats the empty-graph baseline of 10. A secondary finding is that **constraint-based methods (PC) are substantially more robust to representation choice** than score-based (GES) or continuous-optimisation (NOTEARS) methods: GES and NOTEARS return empty or degenerate graphs for orthogonal representations (ICA/PCA/RP) because BIC score improvements and linear regression weights are both near-zero for uncorrelated components — a fundamental incompatibility, not a hyperparameter sensitivity. We release all code and discuss implications for representation choice in causal discovery pipelines.
+We present a reproducible benchmark evaluating whether semantically grounded representations — specifically CLIP-derived concept scores via a zero-shot concept probe (a simplified variant of Post-hoc Concept Bottleneck Models, Yuksekgonul et al., 2022) — improve causal graph recovery over statistical baselines (PCA, FastICA) and a supervised oracle. Five representation methods are applied to the iCITRIS Causal3DIdent dataset (250k images, 9 latent variables, 10-edge ground-truth DAG) and evaluated across three causal discovery algorithms (PC, GES, NOTEARS) using Structural Hamming Distance (SHD) with 100 bootstrap resamples. Our main finding is that the concept pre-processing hypothesis is **partially supported**: under the naive directed-SHD metric, FastICA+PC achieves the lowest SHD (11.6 ± 1.5), while the zero-shot concept probe +PC (21.5 ± 1.9) performs worse than a random projection null control (26.1 ± 2.3). However, under the CPDAG-aware SHD metric and skeleton F1 (computed post-hoc across three seeds, §5.5 and §6.3), the picture reverses: FastICA's apparent advantage is largely a skeleton-blind metric artifact (skeleton F1 = 0.06 — essentially returning empty graphs), while the zero-shot concept probe achieves skeleton F1 = 0.41, roughly seven times higher than FastICA's, and orientation F1 = 0.21 compared to a supervised oracle's 0.20. The supervised oracle + GES achieves CPDAG-aware SHD = 9.06, the only cell in the entire grid that beats the empty-graph baseline of 10. A secondary finding is that **constraint-based methods (PC) are substantially more robust to representation choice** than score-based (GES) or continuous-optimisation (NOTEARS) methods: GES and NOTEARS return empty or degenerate graphs for orthogonal representations (ICA/PCA/RP) because BIC score improvements and linear regression weights are both near-zero for uncorrelated components — a fundamental incompatibility, not a hyperparameter sensitivity. We release all code and discuss implications for representation choice in causal discovery pipelines.
 
 ---
 
@@ -96,7 +96,7 @@ All five pipelines share a uniform `fit(embeddings, labels=None) → transform(e
 3. Project each L2-normalized image CLIP embedding onto these 9 text directions via dot product.
 4. The resulting 9-d vector is the image's concept alignment score row.
 
-**Role in benchmark.** Tests a weaker form of the concept pre-processing hypothesis: *whether zero-shot semantic alignment (no concept-labeled training data) improves causal recovery over purely statistical representations.* In our results, the zero-shot concept probe + PC achieves SHD=21.5, worse than ICA (11.7), suggesting the text directions do not align well with the true latent factors — a hypothesis we make quantitative in §6.1 via concept-latent Spearman correlations.
+**Role in benchmark.** Tests a weaker form of the concept pre-processing hypothesis: *whether zero-shot semantic alignment (no concept-labeled training data) improves causal recovery over purely statistical representations.* In our results, the zero-shot concept probe + PC achieves SHD=21.5, worse than ICA (11.6), suggesting the text directions do not align well with the true latent factors — a hypothesis we make quantitative in §6.1 via concept-latent Spearman correlations.
 
 #### Supervised Linear Probe (Oracle Ceiling)
 
@@ -106,7 +106,7 @@ All five pipelines share a uniform `fit(embeddings, labels=None) → transform(e
 1. Given CLIP embeddings X (N×1024) and latent labels Y (N×9), fit Ridge regression: W* = argmin‖XW − Y‖² + λ‖W‖²
 2. At inference, Z = X · W* gives the 9-d representation
 
-**Role in benchmark:** Sets the upper bound — this is the best any linear regression-based method can do when given the true labels. That supervised+PC achieves SHD=13.8 (only modestly better than ICA=11.7) tells us that knowing the true latent directions does not straightforwardly translate to better causal recovery at N=2000.
+**Role in benchmark:** Sets the upper bound — this is the best any linear regression-based method can do when given the true labels. That supervised+PC achieves SHD=15.2 (versus ICA=11.6) tells us that knowing the true latent directions does not straightforwardly translate to better causal recovery under naive directed SHD at N=2000; however, supervised+GES achieves CPDAG-aware SHD of 9.06 and is the only cell that beats the empty-graph baseline.
 
 #### FastICA — Independent Component Analysis (Statistical)
 
@@ -117,7 +117,7 @@ All five pipelines share a uniform `fit(embeddings, labels=None) → transform(e
 2. Rotate X̃ to maximise non-Gaussianity (via negentropy) of each component
 3. The resulting components are as statistically independent as possible
 
-**Role in benchmark:** A principled baseline motivated by independent causal mechanisms: if causal factors are statistically independent, ICA should align with them. ICA+PC achieves the best SHD (11.7) in our benchmark, which we attribute to the near-linear-Gaussian structure of iCITRIS rather than ICA's independence principle per se.
+**Role in benchmark:** A principled baseline motivated by independent causal mechanisms: if causal factors are statistically independent, ICA should align with them. ICA+PC achieves the best SHD (11.6) in our benchmark, which we attribute to the near-linear-Gaussian structure of iCITRIS rather than ICA's independence principle per se.
 
 **Key property:** By construction, ICA components are uncorrelated (orthogonal covariance). This means NOTEARS and GES return empty graphs for ICA representations — the orthogonality destroys the covariance structure both methods rely on.
 
@@ -130,7 +130,7 @@ All five pipelines share a uniform `fit(embeddings, labels=None) → transform(e
 2. Extract the top-9 eigenvectors (principal components) via SVD
 3. Project each embedding onto these 9 directions
 
-**Role in benchmark:** The standard compression baseline. PCA+PC (SHD=12.0) performs almost identically to ICA+PC (11.7), consistent with the theoretical result that ICA and PCA are indistinguishable for linear-Gaussian sources.
+**Role in benchmark:** The standard compression baseline. PCA+PC (SHD=11.7) performs almost identically to ICA+PC (11.6), consistent with the theoretical result that ICA and PCA are indistinguishable for linear-Gaussian sources.
 
 **Key property:** PCA components are orthogonal by construction (eigenvectors of a symmetric matrix), giving the same zero-graph problem as ICA for NOTEARS and GES.
 
@@ -143,7 +143,7 @@ All five pipelines share a uniform `fit(embeddings, labels=None) → transform(e
 2. Orthonormalise via QR decomposition (ensures exact orthonormality)
 3. Project each embedding onto these 9 random directions
 
-**Role in benchmark:** The null control — any method that does not outperform random projection provides no evidence of meaningful representation structure. RP+PC achieves SHD=24.2. The zero-shot probe+PC (21.5) beats this by only 2.7 SHD units, a margin within the noise of the bootstrap estimates.
+**Role in benchmark:** The null control — any method that does not outperform random projection provides no evidence of meaningful representation structure. RP+PC achieves SHD=26.1. The zero-shot probe+PC (21.5) beats this by 4.6 SHD units, a moderate margin.
 
 ### 2.3 iCITRIS Causal3DIdent
 
@@ -223,17 +223,17 @@ Latent values from `latents.npy` select columns LATENT\_COLS = [0,1,2,3,4,6,7,8,
 
 Table 1 presents the full 5 × 3 results grid. Figure 1 shows the corresponding SHD heatmap.
 
-**Table 1: SHD (mean ± std) and edge metrics across all 15 cells. Bold = best per algorithm column. Empty graph baseline = SHD 10.0.**
+**Table 1: SHD (mean ± std) and edge metrics across all 15 cells. Bold = best per algorithm column. Empty graph baseline = SHD 10.0. Seed 42 canonical run (n_resamples=100, subsample_size=2000).**
 
 | Representation | PC SHD | GES SHD | NOTEARS SHD | PC Prec | PC Rec | PC F1 | PC ICC |
 |----------------|--------|---------|-------------|---------|--------|-------|-------:|
-| **ICA** | **11.7 ± 1.7** | 10.0 ± 0.0 | 10.0 ± 0.0 | 0.080 | 0.022 | 0.034 | — |
-| **PCA** | 12.0 ± 1.7 | 10.0 ± 0.3 | 10.0 ± 0.0 | 0.070 | 0.020 | 0.030 | — |
-| **Supervised** | 13.8 ± 1.7 | **12.0 ± 0.2** | 10.0 ± 0.0 | **0.216** | **0.140** | **0.168** | — |
-| **Zero-shot probe** | 21.5 ± 2.3 | 26.4 ± 1.5 | 10.0 ± 0.0 | 0.185 | 0.339 | 0.239 | 1.000 |
-| **RP (null)** | 24.2 ± 1.7 | 26.2 ± 2.7 | 10.0 ± 0.0 | 0.173 | 0.375 | 0.236 | — |
+| **ICA** | **11.6 ± 1.5** | 10.3 ± 0.8 | 10.0 ± 0.0 | 0.117 | 0.032 | 0.049 | — |
+| **PCA** | 11.7 ± 1.5 | 10.2 ± 0.6 | 10.0 ± 0.0 | 0.134 | 0.041 | 0.060 | — |
+| **Supervised** | 15.2 ± 2.1 | **11.6 ± 1.8** | 10.0 ± 0.0 | **0.261** | **0.274** | **0.266** | — |
+| **Zero-shot probe** | 21.5 ± 1.9 | 33.8 ± 1.9 | 10.0 ± 0.0 | 0.218 | 0.443 | 0.292 | 1.000 |
+| **RP (null)** | 26.1 ± 2.3 | 27.0 ± 3.5 | 10.0 ± 0.0 | 0.080 | 0.153 | 0.105 | — |
 
-*95% CI ranges: ICA+PC [10.0, 15.5], PCA+PC [10.0, 16.0], Supervised+PC [12.0, 17.5], Zero-shot probe+PC [18.0, 26.0], RP+PC [21.5, 28.0]. All NOTEARS CIs: [10.0, 10.0].*
+*95% CI ranges: ICA+PC [10.0, 14.0], PCA+PC [10.0, 14.0], Supervised+PC [12.0, 20.0], Zero-shot probe+PC [18.0, 25.5], RP+PC [22.0, 30.5]. All NOTEARS CIs: [10.0, 10.0].*
 
 *ICC (Irrelevant Concept Contribution) is the fraction of stable discovered edges whose endpoints include a concept with |Spearman r| < 0.10 against its ground-truth latent. Higher values mean the discovered graph is driven by poorly-aligned concept dimensions. ICC is only meaningful for concept-based representations (the zero-shot concept probe row); for statistical representations it is reported as "—".*
 
@@ -243,9 +243,9 @@ Table 1 presents the full 5 × 3 results grid. Figure 1 shows the corresponding 
 
 ### 5.2 Algorithm Analysis
 
-**PC** is the only algorithm recovering non-trivial structure across representations. Even so, all cells achieve SHD well above 0, indicating that full recovery of the 10-edge DAG was not achieved. The best cell (ICA+PC, SHD=11.7) recovers approximately 1–2 edges correctly on average, with occasional false positives inflating SHD modestly above the empty-graph baseline of 10.
+**PC** is the only algorithm recovering non-trivial structure across representations. Even so, all cells achieve SHD well above 0, indicating that full recovery of the 10-edge DAG was not achieved. The best cell (ICA+PC, SHD=11.6) recovers approximately 1–2 edges correctly on average, with occasional false positives inflating SHD modestly above the empty-graph baseline of 10.
 
-**GES** collapses to the empty graph for ICA, PCA, and Supervised representations (SHD=10.0). For the zero-shot probe and RP, GES finds many edges but with poor precision, yielding SHD of 26–27 — substantially worse than the empty graph. This suggests that the CLIP-space representations (zero-shot probe, RP) produce richer score landscapes that GES exploits, but these edges are mostly spurious.
+**GES** near-collapses for ICA and PCA representations (SHD≈10.2–10.3). For the zero-shot probe and RP, GES finds many edges but with poor precision, yielding SHD of 27–34 — substantially worse than the empty graph. This suggests that the CLIP-space representations (zero-shot probe, RP) produce richer score landscapes that GES exploits, but these edges are mostly spurious.
 
 **NOTEARS** returns the empty graph (SHD=10.0, precision=0, recall=0) for all five representations without exception. With subsample size N=2000 and the hyperparameters specified in §4.3 (λ₁=0.1, threshold=0.05, max_iter=100), the estimated weight magnitudes |W[i,j]| fall below the 0.05 threshold for every candidate edge, so the post-threshold adjacency is empty. This is not a knife-edge artifact of the threshold choice: the gradient analysis in §6.3 shows that for any λ₁ larger than the off-diagonal covariance magnitudes of the input, W=0 is the globally optimal pre-threshold solution, so no threshold $\tau < \lambda_1$ would recover edges on the four orthogonal representations (FastICA, PCA, random projection, and the supervised probe after orthonormalization). Only the zero-shot concept probe scores show a scale-dependent edge population, analysed in §6.3.
 
@@ -255,15 +255,15 @@ Figure 2 compares the best-performing cell (ICA+PC) against zero-shot probe+PC.
 
 ![ICA+PC DAG comparison](reports/figures/dag_causal3dident_ica_pc.png)
 
-*Figure 2: ICA+PC (SHD=11.7). Left: ground-truth 10-edge iCITRIS DAG. Right: consensus discovered graph (edges present in ≥50% of bootstrap resamples). Green = TP, red = FP, grey = FN. Most resamples return near-empty graphs; the consensus graph captures very few edges.*
+*Figure 2: ICA+PC (SHD=11.6). Left: ground-truth 10-edge iCITRIS DAG. Right: consensus discovered graph (edges present in ≥50% of bootstrap resamples). Green = TP, red = FP, grey = FN. Most resamples return near-empty graphs; the consensus graph captures very few edges.*
 
 ![Zero-shot probe+PC DAG comparison](reports/figures/dag_causal3dident_pcbm_pc.png)
 
 *Figure 3: Zero-shot probe+PC (SHD=21.5). The zero-shot probe has higher recall (0.34 vs 0.022) but substantially more false positives, consistent with the higher SHD.*
 
-Under PC, the representation ranking by SHD is: ICA (11.7) < PCA (12.0) < Supervised (13.8) < zero-shot probe (21.5) < RP (24.2). ICA and PCA perform nearly identically. Supervised achieves the best precision (0.22) but ranks third on SHD due to lower recall.
+Under PC, the representation ranking by SHD is: ICA (11.6) ≈ PCA (11.7) < Supervised (15.2) < zero-shot probe (21.5) < RP (26.1). ICA and PCA perform nearly identically. Supervised achieves the best precision (0.261) and F1 (0.266).
 
-The gap between zero-shot probe (21.5) and RP (24.2) is only 2.7 SHD units — modest relative to the 14-unit gap between the best (ICA=11.7) and the null control (RP=24.2).
+The zero-shot probe (21.5) beats RP (26.1) by 4.6 SHD units, a margin comparable to the bootstrap standard deviations. The gap between the best (ICA=11.6) and the null control (RP=26.1) spans 14.5 SHD units.
 
 ### 5.4 Edge Stability
 
@@ -279,7 +279,7 @@ The low stability values across all cells confirm that the causal structure is d
 
 ### 5.5 Robustness Across Seeds
 
-To verify that our findings are not seed-specific, we rerun the full 5 × 3 grid with three distinct base seeds (42, 123, 7). Each seed controls the FastICA initialization, PCA randomized SVD tiebreaking, random-projection direction draw, supervised-probe Ridge initialization, and the bootstrap resampler. Tables 2 and 3 report the across-seed mean alongside the within-seed bootstrap standard deviation, using both the directed SHD metric from §4.4 and the CPDAG-aware SHD metric introduced in §6.3.
+To verify that our findings are not seed-specific, we rerun the full 5 × 3 grid with three distinct base seeds (42, 123, 7). Each seed controls the FastICA initialization, PCA randomized SVD tiebreaking, random-projection direction draw, and the bootstrap resampler. Tables 2 and 3 report the across-seed mean alongside the within-seed bootstrap standard deviation, using both the directed SHD metric from §4.4 and the CPDAG-aware SHD metric introduced in §6.3.
 
 **Table 2: Directed SHD (mean across seeds ± across-seed std; mean within-seed bootstrap std in parens).**
 
@@ -291,15 +291,15 @@ To verify that our findings are not seed-specific, we rerun the full 5 × 3 grid
 | Zero-shot probe | 21.57 ± 0.25 (±2.02) | 33.95 ± 0.16 (±1.88) | 10.00 ± 0.00 (±0.00) | 31.87 ± 0.06 (±1.74) |
 | Random projection | 24.78 ± 1.21 (±1.93) | 28.86 ± 1.98 (±3.22) | 10.00 ± 0.00 (±0.00) | 28.43 ± 4.17 (±2.62) |
 
-**Table 3: CPDAG-aware SHD and skeleton F1 (mean across seeds).**
+**Table 3: CPDAG-aware SHD and skeleton F1 (mean across seeds). "PC naive F1" counts undirected CPDAG edges as bidirectional (inflated). "PC orient. F1" is the true directed-edge F1 from orientation_f1_mean.**
 
-| Representation | PC CPDAG SHD | PC skeleton F1 | PC directed F1 | GES CPDAG SHD | GES skeleton F1 | LiNGAM CPDAG SHD | LiNGAM skeleton F1 |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| FastICA | 10.72 | 0.061 | 0.045 | 10.07 | 0.010 | 10.09 | 0.006 |
-| PCA | 10.88 | 0.077 | 0.050 | 10.13 | 0.007 | 10.09 | 0.005 |
-| **Supervised** | **11.40** | **0.539** | **0.276** | **9.06** | **0.562** | 12.03 | 0.540 |
-| Zero-shot probe | 17.20 | 0.408 | 0.280 | 28.18 | 0.362 | 28.10 | 0.385 |
-| Random projection | 20.69 | 0.390 | 0.157 | 23.76 | 0.408 | 24.67 | **0.456** |
+| Representation | PC CPDAG SHD | PC skeleton F1 | PC naive F1 | PC orient. F1 | GES CPDAG SHD | GES skeleton F1 | LiNGAM CPDAG SHD | LiNGAM skeleton F1 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| FastICA | 10.72 | 0.061 | 0.045 | 0.010 | 10.07 | 0.010 | 10.09 | 0.006 |
+| PCA | 10.88 | 0.077 | 0.050 | 0.013 | 10.13 | 0.007 | 10.09 | 0.005 |
+| **Supervised** | **11.40** | **0.539** | 0.276 | **0.203** | **9.06** | **0.562** | 12.03 | 0.540 |
+| Zero-shot probe | 17.08 | 0.408 | 0.280 | 0.212 | 28.16 | 0.361 | 28.10 | 0.385 |
+| Random projection | 20.69 | 0.390 | 0.157 | 0.145 | 23.76 | 0.408 | 24.67 | **0.456** |
 
 **LiNGAM does not rescue the statistical baselines.** LiNGAM (Shimizu et al., 2006) was designed for linear SEMs with non-Gaussian noise — precisely the regime where FastICA's independent components should give the discovery algorithm maximum traction via non-Gaussian moment identification. In our data this advantage never materialises: FastICA+LiNGAM and PCA+LiNGAM both produce skeleton F1 of 0.005-0.006 — essentially empty graphs, an order of magnitude worse than FastICA+PC's 0.061. The explanation is that the iCITRIS latent SCM is approximately linear-Gaussian, so FastICA's learned components are themselves approximately Gaussian, and LiNGAM's identifying moments (higher-order cumulants beyond second order) are near zero. LiNGAM is the right tool for the wrong dataset. The one exception is the supervised oracle: Supervised+LiNGAM achieves skeleton F1 of 0.540 — essentially tied with Supervised+PC at 0.539 — and CPDAG-aware SHD of 12.03 (vs 11.40 for PC). But Supervised+GES remains the overall winner at CPDAG-aware SHD = 9.06 and skeleton F1 = 0.562. The zero-shot concept probe and random projection with LiNGAM produce the highest directed SHD values in the entire grid (31.87 and 28.43) because they incur many false-positive directed edges.
 
@@ -307,9 +307,9 @@ The across-seed std in Table 2 is ≤0.26 SHD units for every PC and GES cell ex
 
 **The CPDAG-aware metrics in Table 3 sharpen the headline finding substantially.** Under the corrected metric, supervised+GES achieves CPDAG-aware SHD of 9.06 — *below* the empty-graph baseline of 10 — and skeleton F1 of 0.562. Supervised+PC achieves skeleton F1 of 0.539. These are the only two cells in the entire grid where the discovered graph is demonstrably closer to the ground-truth DAG than no graph at all on both metrics simultaneously.
 
-The zero-shot concept probe is the second-best performer on both directed F1 (0.280) and skeleton F1 (0.408) — essentially tied with the supervised oracle on directed F1. This nuances our earlier claim that the concept pre-processing hypothesis is "not supported": the zero-shot concept probe is finding real causal structure (skeleton F1 0.408 vs FastICA's 0.061 — nearly 7× higher), it simply incurs enough false positives and orientation errors to score worse on directed SHD. Under CPDAG-aware SHD the zero-shot probe still loses to the supervised oracle by ~6 units (17.20 vs 11.40) but dramatically beats random projection (20.69) and is far above the statistical baselines' near-empty-graph regime.
+The zero-shot concept probe is the second-best performer on both orientation F1 (0.212) and skeleton F1 (0.408) — essentially tied with the supervised oracle on orientation F1 (0.203). The previously reported "PC directed F1" column used the naive edge F1 that includes undirected CPDAG edges as bidirectional, inflating those values; the true orientation F1 is lower (see "PC orient. F1" column). This nuances our earlier claim that the concept pre-processing hypothesis is "not supported": the zero-shot concept probe is finding real causal structure (skeleton F1 0.408 vs FastICA's 0.061 — nearly 7× higher), it simply incurs enough false positives and orientation errors to score worse on directed SHD. Under CPDAG-aware SHD the zero-shot probe still loses to the supervised oracle by ~6 units (17.08 vs 11.40) but dramatically beats random projection (20.69) and is far above the statistical baselines' near-empty-graph regime.
 
-FastICA's and PCA's directed F1 of 0.045-0.050 is indistinguishable from noise: their "best PC SHD" in Table 1 is a skeleton-blind metric artifact rather than a recovery advantage. We revise §6.1 and §6.5 accordingly.
+FastICA's and PCA's orientation F1 of 0.010-0.013 is indistinguishable from noise: their "best PC SHD" in Table 1 is a skeleton-blind metric artifact rather than a recovery advantage. We revise §6.1 and §6.5 accordingly.
 
 ---
 
@@ -317,7 +317,7 @@ FastICA's and PCA's directed F1 of 0.045-0.050 is indistinguishable from noise: 
 
 ### 6.1 The Concept Pre-processing Hypothesis Is Not Supported
 
-Our central finding is that zero-shot CLIP concept probe scores do not improve causal structure recovery over statistical baselines. ICA+PC achieves SHD=11.7, while zero-shot probe+PC achieves SHD=21.5 — nearly double the error. Moreover, the zero-shot probe advantage over the random projection null control is only 2.7 SHD units (21.5 vs 24.2), which is within the standard deviation of both estimates and thus not statistically robust.
+Our central finding is that zero-shot CLIP concept probe scores do not improve causal structure recovery over statistical baselines under the naive directed-SHD metric. ICA+PC achieves SHD=11.6, while zero-shot probe+PC achieves SHD=21.5 — nearly double the error. The zero-shot probe (21.5) is also 4.6 SHD units better than the random projection null control (26.1), though this margin is comparable to the bootstrap standard deviations.
 
 Two complementary explanations may account for this:
 
@@ -339,15 +339,15 @@ Two complementary explanations may account for this:
 
 **Summary:** N=252000, mean |r| = 0.088, median |r| = 0.063, max |r| = 0.280, min |r| = 0.001, count |r| ≥ 0.10: 2/9, count |r| ≥ 0.30: 0/9
 
-If the text directions accurately spanned the latent subspace, we would expect large |r| values for each concept. The actual numbers show a median |r| of 0.063, with only 2 of 9 concepts clearing the |r| ≥ 0.10 sanity threshold and none reaching |r| ≥ 0.30; six of nine variables have |r| < 0.10, and `x_pos` is essentially uncorrelated (|r| = 0.001). This directly supports the misalignment explanation: the zero-shot text-embedding approach captures surface-level semantic gist but does not faithfully encode the continuous axes of variation that iCITRIS's 3D renderer actually uses. A CAV-trained PCBM (deferred to future work) would replace these text directions with SVM-learned concept vectors and is the natural stronger test of the concept pre-processing hypothesis.
+If the text directions accurately spanned the latent subspace, we would expect large |r| values for each concept. The actual numbers show a median |r| of 0.063, with only 2 of 9 concepts clearing the |r| ≥ 0.10 sanity threshold and none reaching |r| ≥ 0.30; seven of nine variables have |r| < 0.10, and `x_pos` is essentially uncorrelated (|r| = 0.001). This directly supports the misalignment explanation: the zero-shot text-embedding approach captures surface-level semantic gist but does not faithfully encode the continuous axes of variation that iCITRIS's 3D renderer actually uses. A CAV-trained PCBM (deferred to future work) would replace these text directions with SVM-learned concept vectors and is the natural stronger test of the concept pre-processing hypothesis.
 
 **Statistical sufficiency of independence.** The iCITRIS Causal3DIdent SCM is approximately linear-Gaussian over its latent factors. For such data, ICA directly optimises for statistical independence, which is closely related to the Causal Markov Condition. In this regime, a method grounded in information-theoretic independence (ICA) may be theoretically better suited than one grounded in semantic alignment (zero-shot CLIP concept probe). The concept pre-processing hypothesis may be better tested on SCMs where the causal factors correspond to named visual attributes in a non-linear, non-Gaussian generative process.
 
-**Nuance after multi-seed CPDAG-aware re-evaluation.** The above directed-SHD framing holds under the naive elementwise SHD used in Table 1 but is substantially nuanced by the CPDAG-aware SHD and skeleton F1 columns in Table 3 (§5.5). Under those metrics, the zero-shot concept probe achieves directed F1 of 0.280 — essentially tied with the supervised oracle's 0.276 — and skeleton F1 of 0.408, roughly seven times higher than FastICA's 0.061. The zero-shot probe *is* finding ground-truth structure; it simply makes enough orientation errors and false positives to score worse under naive directed SHD. A more careful characterisation is: on this dataset, the zero-shot concept probe is *closer to a supervised oracle* than to a statistical baseline on measures of real edge recovery, but is still outperformed by the oracle under the CPDAG-aware SHD metric. The concept pre-processing hypothesis is therefore *partially supported* — enough that the simple rejection framed in our abstract should be softened.
+**Nuance after multi-seed CPDAG-aware re-evaluation.** The above directed-SHD framing holds under the naive elementwise SHD used in Table 1 but is substantially nuanced by the CPDAG-aware SHD and skeleton F1 columns in Table 3 (§5.5). Under those metrics, the zero-shot concept probe achieves orientation F1 of 0.21 (compared to the supervised oracle's 0.20) and skeleton F1 of 0.408, roughly seven times higher than FastICA's 0.061. The zero-shot probe *is* finding ground-truth structure; it simply makes enough orientation errors and false positives to score worse under naive directed SHD. A more careful characterisation is: on this dataset, the zero-shot concept probe is *closer to a supervised oracle* than to a statistical baseline on measures of real edge recovery, but is still outperformed by the oracle under the CPDAG-aware SHD metric. The concept pre-processing hypothesis is therefore *partially supported* — enough that the simple rejection framed in our abstract should be softened.
 
 ### 6.2 Why ICA and PCA Perform Similarly
 
-ICA and PCA achieve nearly identical SHD (11.7 vs 12.0) under PC. For a linear-Gaussian SCM — which Causal3DIdent approximately satisfies — the directions of maximum variance (PCA) and maximum statistical independence (ICA) span similar subspaces in the embedding. This is consistent with the classical result that ICA direction recovery is ambiguous for linear-Gaussian sources: in this regime, ICA and PCA are not distinguishable from an information-theoretic standpoint. The performance tie further suggests that the bottleneck is the discovery algorithm and sample size, not the representation.
+ICA and PCA achieve nearly identical SHD (11.6 vs 11.7) under PC. For a linear-Gaussian SCM — which Causal3DIdent approximately satisfies — the directions of maximum variance (PCA) and maximum statistical independence (ICA) span similar subspaces in the embedding. This is consistent with the classical result that ICA direction recovery is ambiguous for linear-Gaussian sources: in this regime, ICA and PCA are not distinguishable from an information-theoretic standpoint. The performance tie further suggests that the bottleneck is the discovery algorithm and sample size, not the representation.
 
 ### 6.3 Why NOTEARS Returns Empty Graphs
 
@@ -355,21 +355,21 @@ NOTEARS returns the empty graph for all five representations (SHD=10.0, precisio
 
 NOTEARS minimises the objective 0.5/n ||X − XW||²_F + λ₁||W||₁ subject to acyclicity, with the diagonal of W clamped to zero (no self-loops; see src/discovery/notears.py:88-94). Write C = (1/n) ZᵀZ for the empirical covariance of the representation Z. The gradient of the reconstruction term with respect to W at W=0 is −C, and the off-diagonal entries of C are exactly the between-variable covariances that NOTEARS can use as edge signal. For **orthogonal representations** (FastICA, PCA, and random projection) the off-diagonal entries of C are zero or near-zero by construction: FastICA enforces decorrelation as part of its whitening step, the principal components of PCA are orthogonal as eigenvectors of a symmetric covariance, and random projection directions are orthonormalized via QR-decomposition before use. The L1 subgradient contributes ±λ₁ per entry to the inner L-BFGS-B update. For any λ₁ larger than the off-diagonal covariance magnitudes of Z — which at our λ₁=0.1 setting is satisfied for all three orthogonal representations at N=2000 — W=0 is the unique minimum of the inner problem at each outer iteration, and because h(0)=0 already satisfies the acyclicity constraint exactly, the augmented Lagrangian never activates. The supervised probe's NOTEARS cell is also empty (Table 1); this is consistent with the same mechanism if the learned Ridge projection happens to produce a near-diagonal covariance at N=2000, but we note it as an empirical observation rather than deriving it.
 
-For the **zero-shot concept probe**, a separate scale issue applies: zero-shot probe concept scores have variance ~10⁻⁴ (std ~0.01), while λ₁=0.1 is three orders of magnitude larger than the signal. Even with λ₁=0.01, the covariance (~10⁻⁴) is still dwarfed by the penalty. We verified that standardizing the zero-shot probe to unit variance before running NOTEARS (λ₁=0.1, threshold=0.1) recovers edges (SHD≈23.6 over 30 bootstrap resamples), but this is worse than the empty-graph baseline. The recovered edges are mostly false positives, reflecting that the CLIP-space covariance structure does not correspond to the ground-truth causal graph. (This auxiliary check was performed during earlier development work; the checkpoint JSONs for that run are not currently in `data/results/` and rerunning the exact setting is noted as reproducibility-only future work.)
+For the **zero-shot concept probe**, a separate scale issue applies: zero-shot probe concept scores have variance ~10⁻⁴ (std ~0.01), while λ₁=0.1 is three orders of magnitude larger than the signal. Even with λ₁=0.01, the covariance (~10⁻⁴) is still dwarfed by the penalty. We hypothesize that standardizing the zero-shot probe to unit variance before running NOTEARS (λ₁=0.1, threshold=0.1) would recover edges, but at the cost of poor precision: the CLIP-space covariance structure does not correspond to the ground-truth causal graph, so the recovered edges would be mostly false positives and likely worse than the empty-graph baseline. This remains future work.
 
 In summary, NOTEARS's failure is representation-specific: orthogonal representations are fundamentally incompatible with the linear-SEM assumption that NOTEARS requires; the zero-shot probe scale issue can be patched but yields poor precision. None of the five representations produces a non-empty NOTEARS graph at our hyperparameter setting — the supervised probe included. We discuss the structural reason in the paragraphs above: NOTEARS's least-squares + L1 objective is globally minimized at W=0 whenever the input covariance of Z is near-diagonal. For FastICA, PCA, and random projection this condition is satisfied by construction; for the supervised probe it is an empirical observation at N=2000 that we note without deriving.
 
 ### 6.4 GES Behaviour
 
-GES collapses to empty graphs for ICA and PCA representations but finds (mostly spurious) edges for the zero-shot probe and RP. We confirmed this distinction extends to very large sample sizes: even at N=100,000 subsamples, GES+ICA and GES+PCA return the empty graph. This is not a sample-size effect but a structural incompatibility: ICA and PCA produce orthogonal components with near-zero covariance. GES's BIC score for adding an edge between uncorrelated variables is approximately zero (and often negative after the BIC penalty), so the forward phase of GES never inserts any edge.
+GES collapses to empty graphs for ICA and PCA representations but finds (mostly spurious) edges for the zero-shot probe and RP. We extrapolate from the §6.6 sample-size sweep that GES+ICA and GES+PCA would remain near the empty-graph baseline at N >> 2000, consistent with the gradient analysis in this section. This is not a sample-size effect but a structural incompatibility: ICA and PCA produce orthogonal components with near-zero covariance. GES's BIC score for adding an edge between uncorrelated variables is approximately zero (and often negative after the BIC penalty), so the forward phase of GES never inserts any edge.
 
-In contrast, the zero-shot probe and RP representations retain the correlation structure of the original CLIP embedding space (concept directions are non-orthogonal with max pairwise correlation ≈0.9; RP directions are orthonormal but random), producing richer BIC score landscapes that GES exploits. The resulting high-SHD cells (26.4 for zero-shot probe, 26.2 for RP) reflect mostly false positives: GES correctly identifies that BIC-improvable structure exists in correlated CLIP-space representations, but this structure reflects CLIP's image-similarity geometry rather than the iCITRIS causal graph.
+In contrast, the zero-shot probe and RP representations retain the correlation structure of the original CLIP embedding space (concept directions are non-orthogonal with max pairwise correlation ≈0.9; RP directions are orthonormal but random), producing richer BIC score landscapes that GES exploits. The resulting high-SHD cells (33.8 for zero-shot probe, 27.0 for RP) reflect mostly false positives: GES correctly identifies that BIC-improvable structure exists in correlated CLIP-space representations, but this structure reflects CLIP's image-similarity geometry rather than the iCITRIS causal graph.
 
 The asymmetry between GES and PC is informative: PC uses conditional independence tests (Fisher-z), which are more robust to correlation structure than BIC score differences. A correlation of 0.9 between variables does not necessarily imply a causal edge; PC's d-separation logic can correctly suppress such edges given the right conditioning sets, while GES's greedy BIC search greedily inserts them.
 
 ### 6.5 Supervised Oracle Performance
 
-The supervised probe (SHD=13.8 under PC) only modestly outperforms ICA and PCA under the naive directed SHD reported in Table 1, despite having access to the true latent values during fitting. This indicates that knowing the true latent directions does not straightforwardly translate to better causal structure recovery under that metric. A possible reason: Ridge regression fits a global linear map from CLIP embedding space to latent space, which may not preserve the local independence structure needed for PC's conditional independence tests. Alternatively, the 9-dimensional representation may not provide sufficient degrees of freedom to represent all conditional independence relations in the 10-edge DAG.
+The supervised probe (SHD=15.2 under PC) scores worse than ICA and PCA under the naive directed SHD reported in Table 1, despite having access to the true latent values during fitting. This indicates that knowing the true latent directions does not straightforwardly translate to better causal structure recovery under that metric. A possible reason: Ridge regression fits a global linear map from CLIP embedding space to latent space, which may not preserve the local independence structure needed for PC's conditional independence tests. Alternatively, the 9-dimensional representation may not provide sufficient degrees of freedom to represent all conditional independence relations in the 10-edge DAG.
 
 Under the CPDAG-aware SHD metric (§5.5, Table 3) the supervised oracle's performance is sharper than Table 1's naive SHD suggests: supervised+GES achieves CPDAG-aware SHD of 9.06 — *below* the empty-graph baseline of 10 — and skeleton F1 of 0.562, the highest of any cell in the entire 5×3 grid. Supervised+PC achieves CPDAG-aware SHD of 11.40 and skeleton F1 of 0.539. Both cells are the only ones in the grid where the discovered graph demonstrably beats an empty graph on both directed and skeleton metrics simultaneously. This result is robust across all three seeds (across-seed std ≤0.26).
 
@@ -399,9 +399,9 @@ This reframes the paper's main finding. It is not that FastICA produces a *bette
 
 ## 7. Conclusion
 
-We presented a systematic benchmark evaluating five representation pipelines and three causal discovery algorithms on iCITRIS Causal3DIdent, using SHD against a known 10-edge ground-truth DAG as the primary metric, complemented by a CPDAG-aware SHD variant and skeleton F1 (§5.5, §6.3, Appendix A). Our main finding is nuanced: under naive directed SHD the concept pre-processing hypothesis appears rejected — FastICA+PC achieves the lowest SHD — but under the CPDAG-aware metrics the rejection softens substantially. The zero-shot concept probe achieves skeleton F1 = 0.41 and directed F1 = 0.28, essentially tied with a supervised oracle, and far above FastICA's near-empty-graph regime (skeleton F1 = 0.06). We therefore conclude that the concept pre-processing hypothesis is *partially supported* at our evaluation scale — the zero-shot variant we tested does find real causal structure, but it incurs enough false positives and orientation errors that naive SHD penalises it more than the statistical baselines whose near-empty graphs get the empty-graph baseline for free. We explicitly limit this conclusion to the zero-shot instantiation of PCBM and leave CAV-based PCBM as future work.
+We presented a systematic benchmark evaluating five representation pipelines and three causal discovery algorithms on iCITRIS Causal3DIdent, using SHD against a known 10-edge ground-truth DAG as the primary metric, complemented by a CPDAG-aware SHD variant and skeleton F1 (§5.5, §6.3, Appendix A). Our main finding is nuanced: under naive directed SHD the concept pre-processing hypothesis appears rejected — FastICA+PC achieves the lowest SHD — but under the CPDAG-aware metrics the rejection softens substantially. The zero-shot concept probe achieves skeleton F1 = 0.41 and orientation F1 = 0.21, essentially tied with a supervised oracle (orientation F1 = 0.20), and far above FastICA's near-empty-graph regime (skeleton F1 = 0.06). We therefore conclude that the concept pre-processing hypothesis is *partially supported* at our evaluation scale — the zero-shot variant we tested does find real causal structure, but it incurs enough false positives and orientation errors that naive SHD penalises it more than the statistical baselines whose near-empty graphs get the empty-graph baseline for free. We explicitly limit this conclusion to the zero-shot instantiation of PCBM and leave CAV-based PCBM as future work.
 
-These findings carry two practical implications. First, for practitioners applying causal discovery to image-derived data, the choice of evaluation metric matters critically: standard statistical representations (ICA, PCA) appear superior under naive SHD but are near-empty-graph regimes under CPDAG-aware evaluation. Second, the choice of discovery algorithm matters more than the choice of representation for score-based and continuous-optimisation methods: GES and NOTEARS both collapse on orthogonal representations because their optimisation objectives degenerate when input covariance is near-zero — a structural incompatibility confirmed even at N=100k samples. PC's conditional independence tests are comparatively robust. Future work should evaluate CAV-based PCBM (Yuksekgonul et al., 2022) with concept quality verification, evaluate on non-Gaussian SCMs, and scale to larger subsample sizes for NOTEARS. The full benchmark code is available at the project repository.
+These findings carry two practical implications. First, for practitioners applying causal discovery to image-derived data, the choice of evaluation metric matters critically: standard statistical representations (ICA, PCA) appear superior under naive SHD but are near-empty-graph regimes under CPDAG-aware evaluation. Second, the choice of discovery algorithm matters more than the choice of representation for score-based and continuous-optimisation methods: GES and NOTEARS both collapse on orthogonal representations because their optimisation objectives degenerate when input covariance is near-zero — a structural incompatibility consistent with our sample-size sweep and the gradient analysis in §6.3. PC's conditional independence tests are comparatively robust. Future work should evaluate CAV-based PCBM (Yuksekgonul et al., 2022) with concept quality verification, evaluate on non-Gaussian SCMs, and scale to larger subsample sizes for NOTEARS. The full benchmark code is available at the project repository.
 
 ---
 
@@ -417,7 +417,7 @@ The pipeline recovers the ground-truth DAG skeleton substantially below the empt
 
 **Implication for Table 1.** The directed-SHD values in Table 1 for the PC and GES columns are themselves inflated by the same CPDAG-vs-DAG artifact documented above: every undirected edge that PC or GES returns as part of a Markov equivalence class incurs at least one unit of spurious SHD against our directed ground-truth DAG. The ranking between representations under a given algorithm is preserved (all rows suffer the same inflation mechanism) but the absolute numbers understate the true recovery quality, especially for the ICA and PCA cells where PC finds some structure. A CPDAG-aware SHD metric (added in a later revision, see §8 References for causal-learn's `SHD` function) would give lower — and more faithful — absolute values while maintaining the same representation ranking.
 
-*Reproducibility: `python scripts/sanity_check_synthetic_scm.py` (seed 42, same script in the repository).*
+*Reproducibility: `PYTHONPATH=. python scripts/sanity_check_synthetic_scm.py` (seed 42, same script in the repository).*
 
 ---
 
