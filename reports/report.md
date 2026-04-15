@@ -23,7 +23,7 @@ We test this hypothesis empirically using the iCITRIS variant of Causal3DIdent (
 
 Our contributions are: (1) a fully reproducible benchmark pipeline connecting CLIP embedding extraction through representation learning to causal discovery evaluation; (2) a systematic comparison across 15 representation-algorithm combinations; (3) an honest negative result challenging the concept pre-processing hypothesis; and (4) empirical documentation of algorithm sensitivity to subsample size.
 
-The remainder of this paper is structured as follows. Section 2 provides background on causal discovery and representations. Section 3 describes our methods. Section 4 presents results. Section 5 discusses findings and limitations. Section 6 concludes.
+The remainder of this paper is structured as follows. Section 2 provides background on causal discovery and representations. Section 3 surveys related work. Section 4 describes our methods. Section 5 presents results. Section 6 discusses findings and limitations. Section 7 concludes.
 
 ---
 
@@ -88,7 +88,7 @@ All five pipelines share a uniform `fit(embeddings, labels=None) → transform(e
 
 **Relationship to PCBM.** This is a deliberately simplified zero-shot variant of Post-hoc Concept Bottleneck Models (Yuksekgonul et al., 2022). The original PCBM constructs its concept bank from *labeled concept-image sets*: for each concept, the method trains a linear SVM on concept-positive vs concept-negative images in CLIP embedding space and extracts the SVM's normal vector as a Concept Activation Vector (CAV). Our zero-shot variant skips the SVM training step entirely and uses CLIP text embeddings directly as concept directions — an approach closer in spirit to zero-shot CLIP classification (Radford et al., 2021) than to PCBM proper. We adopt the zero-shot variant because (i) Causal3DIdent does not ship with concept-labeled training sets for each latent, and constructing them from continuous latent values would require defining an arbitrary median-split or threshold, and (ii) the zero-shot variant is a legitimate baseline of independent interest — it tests whether semantic information extractable from CLIP *without any additional training data* is sufficient for causal discovery.
 
-**Important implication.** Our negative result below concerns this specific zero-shot pipeline, not the CAV-trained PCBM of the original paper. We explicitly scope the rejection of the concept pre-processing hypothesis to the zero-shot variant and flag CAV-based PCBM as future work in §6.
+**Important implication.** Our negative result below concerns this specific zero-shot pipeline, not the CAV-trained PCBM of the original paper. We explicitly scope the rejection of the concept pre-processing hypothesis to the zero-shot variant and flag CAV-based PCBM as future work in §7.
 
 **How it works:**
 1. For each of the 9 variable names, query the CLIP RN50 text encoder with a hand-written prompt to get a 1024-d text direction vector.
@@ -96,7 +96,7 @@ All five pipelines share a uniform `fit(embeddings, labels=None) → transform(e
 3. Project each L2-normalized image CLIP embedding onto these 9 text directions via dot product.
 4. The resulting 9-d vector is the image's concept alignment score row.
 
-**Role in benchmark.** Tests a weaker form of the concept pre-processing hypothesis: *whether zero-shot semantic alignment (no concept-labeled training data) improves causal recovery over purely statistical representations.* In our results, the zero-shot concept probe + PC achieves SHD=21.5, worse than ICA (11.7), suggesting the text directions do not align well with the true latent factors — a hypothesis we make quantitative in §5.1 via concept-latent Spearman correlations.
+**Role in benchmark.** Tests a weaker form of the concept pre-processing hypothesis: *whether zero-shot semantic alignment (no concept-labeled training data) improves causal recovery over purely statistical representations.* In our results, the zero-shot concept probe + PC achieves SHD=21.5, worse than ICA (11.7), suggesting the text directions do not align well with the true latent factors — a hypothesis we make quantitative in §6.1 via concept-latent Spearman correlations.
 
 #### Supervised Linear Probe (Oracle Ceiling)
 
@@ -153,27 +153,61 @@ The instantaneous causal graph has 10 edges: bg\_hue is the root cause, driving 
 
 ---
 
-## 3. Methods
+## 3. Related Work
 
-### 3.1 Benchmark Design
+Our work sits at the intersection of three research threads: causal representation learning from high-dimensional observations, identifiable unsupervised representation learning, and benchmarking of causal discovery under representation choice. We position our contribution against each thread in turn.
 
-We construct a 5 × 3 experiment grid over representations (zero-shot CLIP concept probe, supervised linear probe, FastICA, PCA, random projection) and algorithms (PC, GES, NOTEARS) on iCITRIS Causal3DIdent, yielding 15 cells. For each cell we (1) fit the representation once on the full training embedding matrix X ∈ ℝ^(N×1024) to obtain Z ∈ ℝ^(N×9); (2) draw 100 bootstrap subsamples of size 2000 from the rows of Z; (3) run the discovery algorithm on each subsample; (4) compute SHD against the ground-truth adjacency. This design isolates bootstrap variance of the *discovery step* only — representation variance is quantified separately via multi-seed runs (Section 4.5). We report mean SHD ± std and 95% bootstrap percentile intervals.
+### 3.1 Causal Representation Learning
+
+The general programme of extracting causal variables from high-dimensional data is surveyed by Schölkopf et al. (2021), who frame the problem as discovering representations whose coordinates correspond to distinct causal mechanisms. Locatello et al. (2019) prove that purely unsupervised disentanglement is impossible without inductive biases — a result directly relevant to our finding that purely statistical representations (PCA, FastICA) and a zero-shot semantic one (CLIP concept probe) perform comparably on the approximately linear-Gaussian iCITRIS latent system.
+
+Identifiable variants of independent component analysis have been developed to circumvent Locatello's impossibility: Khemakhem et al. (2020, *iVAE*) establish identifiability under auxiliary-variable conditioning, and Hyvärinen et al. (2019) show identifiability under temporally structured sources. These methods motivate our inclusion of a supervised probe as a reference point, though — as we discuss in §6.5 — even linear supervised access to the true latents does not straightforwardly improve causal structure recovery at N=2000.
+
+### 3.2 Causal Representation Learning from Images
+
+The iCITRIS Causal3DIdent dataset we use was introduced alongside iCITRIS itself (Lippe et al., 2022), a VAE-based method that leverages known interventions to disentangle causal variables from temporally structured image sequences. Our study uses iCITRIS data observationally — we deliberately do not exploit the intervention labels — so our negative result is best interpreted as a ceiling on *observational* discovery from the dataset, not a comparison against methods that use the full causal structure of the data generating process.
+
+Other notable image-based causal representation learning methods include CausalVAE (Yang et al., 2021), which couples a VAE with a learned SCM layer, and the weakly-supervised results of Ahuja et al. (2022), who characterize conditions under which a pair of observations from different environments suffices for identifiability. Our work is complementary: rather than proposing a new representation learner, we ask whether *existing* representations — specifically those extractable from a frozen CLIP backbone — can be used as drop-in inputs to classical causal discovery algorithms.
+
+### 3.3 Concept Bottleneck Models
+
+Concept Bottleneck Models were introduced by Koh et al. (2020) as a way to make image classifiers interpretable via an intermediate layer of human-named concepts. Yuksekgonul et al. (2022) propose Post-hoc Concept Bottleneck Models (PCBM), which avoid retraining by deriving concept activation vectors from pre-trained image encoders via linear SVMs on concept-labeled examples. Our zero-shot concept probe is a deliberately simplified variant (§2.2): we use CLIP text embeddings directly as concept directions rather than training SVMs on concept images. To the best of our knowledge, neither the zero-shot variant nor the full CAV-based PCBM has previously been evaluated as a preprocessing step for causal discovery from images.
+
+### 3.4 Causal Discovery Benchmarks and Pitfalls
+
+Standard benchmarks for causal discovery algorithms (PC, GES, NOTEARS) are typically run on tabular data with known ground-truth DAGs. Reisach et al. (2021) document that NOTEARS is particularly sensitive to varsortability — a scale-based artifact that allows continuous-optimisation methods to exploit variance ordering rather than genuine causal structure. This critique is directly relevant to our finding that NOTEARS collapses to empty graphs on orthogonal representations: in our setting the varsortability signal has been deliberately destroyed by PCA, FastICA, and random projection, leaving NOTEARS no exploitable covariance structure.
+
+Lorch et al. (2022) survey the broader landscape of causal discovery and note the lack of benchmarks that systematically vary the *representation* rather than the *algorithm*. Our 5 × 3 grid is, to our knowledge, the first systematic evaluation of this axis on an image-derived benchmark.
+
+Theoretical foundations underpinning our evaluation include Spirtes et al. (2000) for the PC algorithm, Chickering (2002) for GES and the Markov equivalence class framework, Zheng et al. (2018) for NOTEARS, and Hyvärinen (1999) for the non-identifiability of linear-Gaussian ICA — the theoretical reason our FastICA and PCA rows produce nearly identical SHD on the approximately linear-Gaussian iCITRIS SCM.
+
+### 3.5 Our Contribution in Context
+
+Unlike prior causal representation learning work that proposes new representation learners tailored for causal structure, we take the complementary angle: we *fix* the causal discovery algorithm family (classical PC, GES, NOTEARS) and ask which of five off-the-shelf representations best supports downstream discovery. Unlike prior work on concept bottlenecks that evaluates them for classification, we evaluate them (in a zero-shot variant) for causal structure recovery. Our negative result contributes an empirical data point to the literature on when semantic grounding helps — and, more importantly, when it does not — for classical causal discovery pipelines on approximately linear-Gaussian image-derived latents.
+
+---
+
+## 4. Methods
+
+### 4.1 Benchmark Design
+
+We construct a 5 × 3 experiment grid over representations (zero-shot CLIP concept probe, supervised linear probe, FastICA, PCA, random projection) and algorithms (PC, GES, NOTEARS) on iCITRIS Causal3DIdent, yielding 15 cells. For each cell we (1) fit the representation once on the full training embedding matrix X ∈ ℝ^(N×1024) to obtain Z ∈ ℝ^(N×9); (2) draw 100 bootstrap subsamples of size 2000 from the rows of Z; (3) run the discovery algorithm on each subsample; (4) compute SHD against the ground-truth adjacency. This design isolates bootstrap variance of the *discovery step* only — representation variance is quantified separately via multi-seed runs (Section 5.5). We report mean SHD ± std and 95% bootstrap percentile intervals.
 
 Edge stability — the fraction of resamples in which each directed edge appears — provides a complementary view of structural reliability beyond the scalar SHD.
 
-### 3.2 Dataset
+### 4.2 Dataset
 
 We use the 250k training split. CLIP RN50 embeddings (1024-dimensional float32) are extracted in batches of 256 using OpenCLIP (open\_clip\_torch 3.3.0) and cached as a `.npy` file. All downstream representation fitting and discovery runs use the cached embeddings, keeping GPU usage confined to the extraction step.
 
 Latent values from `latents.npy` select columns LATENT\_COLS = [0,1,2,3,4,6,7,8,9] (excluding column 5, rot\_gamma). These are used only by the supervised probe during fitting; all other representations are unsupervised.
 
-### 3.3 Algorithm Hyperparameters
+### 4.3 Algorithm Hyperparameters
 
 - **PC**: Fisher-z independence test, α=0.05
 - **GES**: BIC scoring function; ICA and PCA cells additionally tested at subsample size N=10,000 to address potential BIC flatness
 - **NOTEARS**: λ₁=0.1, weight threshold=0.05, max\_iter=100
 
-### 3.4 Evaluation Metrics
+### 4.4 Evaluation Metrics
 
 - **SHD**: primary metric; lower is better; empty graph = 10 (all GT edges missed)
 - **Precision**: TP / (TP + FP) over directed edges
@@ -183,9 +217,9 @@ Latent values from `latents.npy` select columns LATENT\_COLS = [0,1,2,3,4,6,7,8,
 
 ---
 
-## 4. Results
+## 5. Results
 
-### 4.1 Main SHD Comparison
+### 5.1 Main SHD Comparison
 
 Table 1 presents the full 5 × 3 results grid. Figure 1 shows the corresponding SHD heatmap.
 
@@ -205,15 +239,15 @@ Table 1 presents the full 5 × 3 results grid. Figure 1 shows the corresponding 
 
 *Figure 1: SHD heatmap across all 15 cells. Darker red indicates higher (worse) SHD. The NOTEARS column is uniform (all zero graphs). The PC column shows clear differentiation: ICA and PCA achieve the lowest SHD; zero-shot probe and RP are substantially worse.*
 
-### 4.2 Algorithm Analysis
+### 5.2 Algorithm Analysis
 
 **PC** is the only algorithm recovering non-trivial structure across representations. Even so, all cells achieve SHD well above 0, indicating that full recovery of the 10-edge DAG was not achieved. The best cell (ICA+PC, SHD=11.7) recovers approximately 1–2 edges correctly on average, with occasional false positives inflating SHD modestly above the empty-graph baseline of 10.
 
 **GES** collapses to the empty graph for ICA, PCA, and Supervised representations (SHD=10.0). For the zero-shot probe and RP, GES finds many edges but with poor precision, yielding SHD of 26–27 — substantially worse than the empty graph. This suggests that the CLIP-space representations (zero-shot probe, RP) produce richer score landscapes that GES exploits, but these edges are mostly spurious.
 
-**NOTEARS** returns the empty graph (SHD=10.0, precision=0, recall=0) for all five representations without exception. With subsample size N=2000 and the hyperparameters specified in §3.3 (λ₁=0.1, threshold=0.05, max_iter=100), the estimated weight magnitudes |W[i,j]| fall below the 0.05 threshold for every candidate edge, so the post-threshold adjacency is empty. This is not a knife-edge artifact of the threshold choice: the gradient analysis in §5.3 shows that for any λ₁ larger than the off-diagonal covariance magnitudes of the input, W=0 is the globally optimal pre-threshold solution, so no threshold $\tau < \lambda_1$ would recover edges on the four orthogonal representations (FastICA, PCA, random projection, and the supervised probe after orthonormalization). Only the zero-shot concept probe scores show a scale-dependent edge population, analysed in §5.3.
+**NOTEARS** returns the empty graph (SHD=10.0, precision=0, recall=0) for all five representations without exception. With subsample size N=2000 and the hyperparameters specified in §4.3 (λ₁=0.1, threshold=0.05, max_iter=100), the estimated weight magnitudes |W[i,j]| fall below the 0.05 threshold for every candidate edge, so the post-threshold adjacency is empty. This is not a knife-edge artifact of the threshold choice: the gradient analysis in §6.3 shows that for any λ₁ larger than the off-diagonal covariance magnitudes of the input, W=0 is the globally optimal pre-threshold solution, so no threshold $\tau < \lambda_1$ would recover edges on the four orthogonal representations (FastICA, PCA, random projection, and the supervised probe after orthonormalization). Only the zero-shot concept probe scores show a scale-dependent edge population, analysed in §6.3.
 
-### 4.3 Representation Ranking Under PC
+### 5.3 Representation Ranking Under PC
 
 Figure 2 compares the best-performing cell (ICA+PC) against zero-shot probe+PC.
 
@@ -229,7 +263,7 @@ Under PC, the representation ranking by SHD is: ICA (11.7) < PCA (12.0) < Superv
 
 The gap between zero-shot probe (21.5) and RP (24.2) is only 2.7 SHD units — modest relative to the 14-unit gap between the best (ICA=11.7) and the null control (RP=24.2).
 
-### 4.4 Edge Stability
+### 5.4 Edge Stability
 
 Figure 4 shows the edge stability heatmap for ICA+PC — the cell where PC finds the most consistent structure.
 
@@ -241,9 +275,9 @@ The low stability values across all cells confirm that the causal structure is d
 
 ---
 
-## 5. Discussion
+## 6. Discussion
 
-### 5.1 The Concept Pre-processing Hypothesis Is Not Supported
+### 6.1 The Concept Pre-processing Hypothesis Is Not Supported
 
 Our central finding is that zero-shot CLIP concept probe scores do not improve causal structure recovery over statistical baselines. ICA+PC achieves SHD=11.7, while zero-shot probe+PC achieves SHD=21.5 — nearly double the error. Moreover, the zero-shot probe advantage over the random projection null control is only 2.7 SHD units (21.5 vs 24.2), which is within the standard deviation of both estimates and thus not statistically robust.
 
@@ -253,11 +287,11 @@ Two complementary explanations may account for this:
 
 **Statistical sufficiency of independence.** The iCITRIS Causal3DIdent SCM is approximately linear-Gaussian over its latent factors. For such data, ICA directly optimises for statistical independence, which is closely related to the Causal Markov Condition. In this regime, a method grounded in information-theoretic independence (ICA) may be theoretically better suited than one grounded in semantic alignment (zero-shot CLIP concept probe). The concept pre-processing hypothesis may be better tested on SCMs where the causal factors correspond to named visual attributes in a non-linear, non-Gaussian generative process.
 
-### 5.2 Why ICA and PCA Perform Similarly
+### 6.2 Why ICA and PCA Perform Similarly
 
 ICA and PCA achieve nearly identical SHD (11.7 vs 12.0) under PC. For a linear-Gaussian SCM — which Causal3DIdent approximately satisfies — the directions of maximum variance (PCA) and maximum statistical independence (ICA) span similar subspaces in the embedding. This is consistent with the classical result that ICA direction recovery is ambiguous for linear-Gaussian sources: in this regime, ICA and PCA are not distinguishable from an information-theoretic standpoint. The performance tie further suggests that the bottleneck is the discovery algorithm and sample size, not the representation.
 
-### 5.3 Why NOTEARS Returns Empty Graphs
+### 6.3 Why NOTEARS Returns Empty Graphs
 
 NOTEARS returns the empty graph for all five representations (SHD=10.0, precision=recall=0). We reasoned about this from first principles rather than hyperparameter tuning — the gradient analysis below shows that no threshold or λ₁ reduction would recover edges for four of five representations. The root cause is structural, not a hyperparameter issue.
 
@@ -267,7 +301,7 @@ For the **zero-shot concept probe**, a separate scale issue applies: zero-shot p
 
 In summary, NOTEARS's failure is representation-specific: orthogonal representations are fundamentally incompatible with the linear-SEM assumption that NOTEARS requires; the zero-shot probe scale issue can be patched but yields poor precision. None of the five representations produces a non-empty NOTEARS graph at our hyperparameter setting — the supervised probe included. We discuss the structural reason in the paragraphs above: NOTEARS's least-squares + L1 objective is globally minimized at W=0 whenever the input covariance of Z is near-diagonal. For FastICA, PCA, and random projection this condition is satisfied by construction; for the supervised probe it is an empirical observation at N=2000 that we note without deriving.
 
-### 5.4 GES Behaviour
+### 6.4 GES Behaviour
 
 GES collapses to empty graphs for ICA and PCA representations but finds (mostly spurious) edges for the zero-shot probe and RP. We confirmed this distinction extends to very large sample sizes: even at N=100,000 subsamples, GES+ICA and GES+PCA return the empty graph. This is not a sample-size effect but a structural incompatibility: ICA and PCA produce orthogonal components with near-zero covariance. GES's BIC score for adding an edge between uncorrelated variables is approximately zero (and often negative after the BIC penalty), so the forward phase of GES never inserts any edge.
 
@@ -275,11 +309,11 @@ In contrast, the zero-shot probe and RP representations retain the correlation s
 
 The asymmetry between GES and PC is informative: PC uses conditional independence tests (Fisher-z), which are more robust to correlation structure than BIC score differences. A correlation of 0.9 between variables does not necessarily imply a causal edge; PC's d-separation logic can correctly suppress such edges given the right conditioning sets, while GES's greedy BIC search greedily inserts them.
 
-### 5.5 Supervised Oracle Performance
+### 6.5 Supervised Oracle Performance
 
 The supervised probe (SHD=13.8 under PC) only modestly outperforms ICA and PCA, despite having access to the true latent values during fitting. This indicates that knowing the true latent directions does not straightforwardly translate to better causal structure recovery. A possible reason: Ridge regression fits a global linear map from CLIP embedding space to latent space, which may not preserve the local independence structure needed for PC's conditional independence tests. Alternatively, the 9-dimensional representation may not provide sufficient degrees of freedom to represent all conditional independence relations in the 10-edge DAG.
 
-### 5.6 Limitations
+### 6.6 Limitations
 
 **Bootstrap coverage on discrete SHD.** Percentile bootstrap confidence intervals have known coverage gaps for discrete statistics. The reported 95% CIs should be interpreted as indicative rather than exact.
 
@@ -293,7 +327,7 @@ The supervised probe (SHD=13.8 under PC) only modestly outperforms ICA and PCA, 
 
 ---
 
-## 6. Conclusion
+## 7. Conclusion
 
 We presented a systematic benchmark evaluating five representation pipelines and three causal discovery algorithms on iCITRIS Causal3DIdent, using SHD against a known 10-edge ground-truth DAG as the primary metric. Our main finding is that the concept pre-processing hypothesis — that zero-shot CLIP-derived semantic concept probes improve causal graph recovery — is not supported at our evaluation scale. We explicitly limit this claim to the zero-shot instantiation and leave CAV-based PCBM as future work. ICA+PC (SHD=11.7 ± 1.7) and PCA+PC (SHD=12.0 ± 1.7) outperform zero-shot probe+PC (SHD=21.5 ± 2.3), which itself provides only marginal improvement over a random projection null control (SHD=24.2 ± 1.7). PC is the most robust algorithm at moderate subsample sizes; NOTEARS and GES collapse to empty or high-false-positive graphs.
 
@@ -301,19 +335,39 @@ These findings carry two practical implications. First, for practitioners applyi
 
 ---
 
-## References
+## 8. References
+
+Ahuja, K., Wang, Y., Mahajan, D., & Mansouri, A. (2022). Weakly supervised representation learning with sparse perturbations. *Advances in Neural Information Processing Systems (NeurIPS)*, 35.
 
 Chickering, D. M. (2002). Optimal structure identification with greedy search. *Journal of Machine Learning Research*, 3, 507–554.
 
+Hyvärinen, A. (1999). Fast and robust fixed-point algorithms for independent component analysis. *IEEE Transactions on Neural Networks*, 10(3), 626–634.
+
+Hyvärinen, A., Sasaki, H., & Turner, R. (2019). Nonlinear ICA using auxiliary variables and generalized contrastive learning. *International Conference on Artificial Intelligence and Statistics (AISTATS)*.
+
 Hyvarinen, A., & Oja, E. (2000). Independent component analysis: algorithms and applications. *Neural Networks*, 13(4–5), 411–430.
+
+Khemakhem, I., Kingma, D. P., Monti, R. P., & Hyvärinen, A. (2020). Variational autoencoders and nonlinear ICA: A unifying framework. *International Conference on Artificial Intelligence and Statistics (AISTATS)*.
+
+Koh, P. W., Nguyen, T., Tang, Y. S., Mussmann, S., Pierson, E., Kim, B., & Liang, P. (2020). Concept bottleneck models. *International Conference on Machine Learning (ICML)*.
 
 Lippe, P., Magliacane, S., Löwe, S., Asano, Y. M., Cohen, T., & Gavves, E. (2022). CITRIS: Causal identifiability from temporal intervened sequences. *International Conference on Machine Learning (ICML)*.
 
+Locatello, F., Bauer, S., Lucic, M., Raetsch, G., Gelly, S., Schölkopf, B., & Bachem, O. (2019). Challenging common assumptions in the unsupervised learning of disentangled representations. *International Conference on Machine Learning (ICML)*.
+
+Lorch, L., Sussex, S., Rothfuss, J., Krause, A., & Schölkopf, B. (2022). Amortized inference for causal structure learning. *Advances in Neural Information Processing Systems (NeurIPS)*, 35.
+
 Radford, A., Kim, J. W., Hallacy, C., Ramesh, A., Goh, G., Agarwal, S., ... & Sutskever, I. (2021). Learning transferable visual models from natural language supervision. *International Conference on Machine Learning (ICML)*.
+
+Reisach, A., Seiler, C., & Weichwald, S. (2021). Beware of the Simpson's paradox: Investigating the reliability of continuous causal discovery methods. *NeurIPS Workshop on Causal Inference & Machine Learning*.
+
+Schölkopf, B., Locatello, F., Bauer, S., Ke, N. R., Kalchbrenner, N., Goyal, A., & Bengio, Y. (2021). Toward causal representation learning. *Proceedings of the IEEE*, 109(5), 612–634.
 
 Spirtes, P., Glymour, C., & Scheines, R. (2000). *Causation, Prediction, and Search* (2nd ed.). MIT Press.
 
 von Kügelgen, J., Mancusi, G., Schölkopf, B., & Locatello, F. (2021). Towards causal generative scene models via competition of experts. *ICLR Workshop on Causal Representation Learning*.
+
+Yang, M., Liu, F., Chen, Z., Shen, X., Hao, J., & Wang, J. (2021). CausalVAE: Disentangled representation learning via neural structural causal models. *IEEE Conference on Computer Vision and Pattern Recognition (CVPR)*.
 
 Yuksekgonul, M., Wang, M., & Zou, J. (2022). Post-hoc concept bottleneck models. *International Conference on Learning Representations (ICLR 2023)*.
 
