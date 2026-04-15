@@ -1,4 +1,4 @@
-"""Experiment grid runner: 5 repr x 3 algo x 2 datasets = 30 cells.
+"""Experiment grid runner: 5 repr x 4 algo x 2 datasets = 40 cells.
 
 Each cell runs bootstrap_metrics() and checkpoints the result to disk as
 {dataset}_{repr}_{algo}.json so interrupted runs can be resumed.
