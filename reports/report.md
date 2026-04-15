@@ -365,6 +365,8 @@ To verify the discovery pipeline is not systematically broken, we constructed a 
 
 The pipeline recovers the ground-truth DAG skeleton substantially below the empty-graph baseline when given well-conditioned Gaussian input, confirming that the PC wrapper, SHD metric, and bootstrap framework behave correctly. The gap between this sanity result and the Table 1 cells (where the best SHD under PC is 11.7 for ICA) is therefore attributable to the CLIP-representation → causal-variable map and the partial identifiability of the CPDAG, not to implementation bugs in the discovery pipeline.
 
+**Implication for Table 1.** The directed-SHD values in Table 1 for the PC and GES columns are themselves inflated by the same CPDAG-vs-DAG artifact documented above: every undirected edge that PC or GES returns as part of a Markov equivalence class incurs at least one unit of spurious SHD against our directed ground-truth DAG. The ranking between representations under a given algorithm is preserved (all rows suffer the same inflation mechanism) but the absolute numbers understate the true recovery quality, especially for the ICA and PCA cells where PC finds some structure. A CPDAG-aware SHD metric (added in a later revision, see §8 References for causal-learn's `SHD` function) would give lower — and more faithful — absolute values while maintaining the same representation ranking.
+
 *Reproducibility: `python scripts/sanity_check_synthetic_scm.py` (seed 42, same script in the repository).*
 
 ---

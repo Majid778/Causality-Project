@@ -17,7 +17,9 @@ measures whether the pipeline identifies the right set of edges, which is
 what the "pipeline is not broken" claim requires.
 
 Usage:
-    python scripts/sanity_check_synthetic_scm.py
+    PYTHONPATH=. python scripts/sanity_check_synthetic_scm.py
+    # or, from within the project virtualenv:
+    python -m scripts.sanity_check_synthetic_scm
 """
 import numpy as np
 
