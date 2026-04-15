@@ -9,7 +9,7 @@ import numpy as np
 from pathlib import Path
 
 REPR_NAMES = ["pcbm", "supervised", "ica", "pca", "rp"]
-ALGO_NAMES = ["pc", "ges", "notears"]
+ALGO_NAMES = ["pc", "ges", "notears", "lingam"]
 
 # ---------------------------------------------------------------------------
 # Private helpers
@@ -36,11 +36,12 @@ def _build_repr(repr_name, n_components=9, random_state=42):
 
 
 def _build_wrapper(algo_name):
-    from src.discovery import PCWrapper, GESWrapper, NOTEARSWrapper
+    from src.discovery import PCWrapper, GESWrapper, NOTEARSWrapper, LiNGAMWrapper
     _ALGO_MAP = {
         "pc":      lambda: PCWrapper(alpha=0.05),
         "ges":     lambda: GESWrapper(),
         "notears": lambda: NOTEARSWrapper(lambda1=0.1, threshold=0.05),
+        "lingam":  lambda: LiNGAMWrapper(),
     }
     if algo_name not in _ALGO_MAP:
         raise ValueError(f"Unknown algo: {algo_name!r}. Choose from {list(_ALGO_MAP)}")
