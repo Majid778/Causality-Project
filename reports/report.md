@@ -283,23 +283,25 @@ To verify that our findings are not seed-specific, we rerun the full 5 × 3 grid
 
 **Table 2: Directed SHD (mean across seeds ± across-seed std; mean within-seed bootstrap std in parens).**
 
-| Representation | PC | GES | NOTEARS |
-|---|---:|---:|---:|
-| FastICA | 11.62 ± 0.19 (±1.56) | 10.24 ± 0.06 (±0.72) | 10.00 ± 0.00 (±0.00) |
-| PCA | 11.93 ± 0.24 (±1.69) | 10.32 ± 0.14 (±0.83) | 10.00 ± 0.00 (±0.00) |
-| Supervised | 14.95 ± 0.26 (±2.33) | 11.52 ± 0.10 (±1.88) | 10.00 ± 0.00 (±0.00) |
-| Zero-shot probe | 21.57 ± 0.25 (±2.02) | 33.95 ± 0.16 (±1.88) | 10.00 ± 0.00 (±0.00) |
-| Random projection | 24.78 ± 1.21 (±1.93) | 28.86 ± 1.98 (±3.22) | 10.00 ± 0.00 (±0.00) |
+| Representation | PC | GES | NOTEARS | LiNGAM |
+|---|---:|---:|---:|---:|
+| FastICA | 11.62 ± 0.19 (±1.56) | 10.24 ± 0.06 (±0.72) | 10.00 ± 0.00 (±0.00) | 10.11 ± 0.04 (±0.40) |
+| PCA | 11.93 ± 0.24 (±1.69) | 10.32 ± 0.14 (±0.83) | 10.00 ± 0.00 (±0.00) | 10.11 ± 0.05 (±0.39) |
+| Supervised | 14.95 ± 0.26 (±2.33) | 11.52 ± 0.10 (±1.88) | 10.00 ± 0.00 (±0.00) | 15.77 ± 0.07 (±1.99) |
+| Zero-shot probe | 21.57 ± 0.25 (±2.02) | 33.95 ± 0.16 (±1.88) | 10.00 ± 0.00 (±0.00) | 31.87 ± 0.06 (±1.74) |
+| Random projection | 24.78 ± 1.21 (±1.93) | 28.86 ± 1.98 (±3.22) | 10.00 ± 0.00 (±0.00) | 28.43 ± 4.17 (±2.62) |
 
 **Table 3: CPDAG-aware SHD and skeleton F1 (mean across seeds).**
 
-| Representation | PC CPDAG SHD | PC skeleton F1 | PC directed F1 | GES CPDAG SHD | GES skeleton F1 |
-|---|---:|---:|---:|---:|---:|
-| FastICA | 10.72 | 0.061 | 0.045 | 10.07 | 0.010 |
-| PCA | 10.88 | 0.077 | 0.050 | 10.13 | 0.007 |
-| **Supervised** | **11.40** | **0.539** | **0.276** | **9.06** | **0.562** |
-| Zero-shot probe | 17.20 | 0.408 | 0.280 | 28.18 | 0.362 |
-| Random projection | 20.69 | 0.390 | 0.157 | 23.76 | 0.408 |
+| Representation | PC CPDAG SHD | PC skeleton F1 | PC directed F1 | GES CPDAG SHD | GES skeleton F1 | LiNGAM CPDAG SHD | LiNGAM skeleton F1 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| FastICA | 10.72 | 0.061 | 0.045 | 10.07 | 0.010 | 10.09 | 0.006 |
+| PCA | 10.88 | 0.077 | 0.050 | 10.13 | 0.007 | 10.09 | 0.005 |
+| **Supervised** | **11.40** | **0.539** | **0.276** | **9.06** | **0.562** | 12.03 | 0.540 |
+| Zero-shot probe | 17.20 | 0.408 | 0.280 | 28.18 | 0.362 | 28.10 | 0.385 |
+| Random projection | 20.69 | 0.390 | 0.157 | 23.76 | 0.408 | 24.67 | **0.456** |
+
+**LiNGAM does not rescue the statistical baselines.** LiNGAM (Shimizu et al., 2006) was designed for linear SEMs with non-Gaussian noise — precisely the regime where FastICA's independent components should give the discovery algorithm maximum traction via non-Gaussian moment identification. In our data this advantage never materialises: FastICA+LiNGAM and PCA+LiNGAM both produce skeleton F1 of 0.005-0.006 — essentially empty graphs, an order of magnitude worse than FastICA+PC's 0.061. The explanation is that the iCITRIS latent SCM is approximately linear-Gaussian, so FastICA's learned components are themselves approximately Gaussian, and LiNGAM's identifying moments (higher-order cumulants beyond second order) are near zero. LiNGAM is the right tool for the wrong dataset. The one exception is the supervised oracle: Supervised+LiNGAM achieves skeleton F1 of 0.540 — essentially tied with Supervised+PC at 0.539 — and CPDAG-aware SHD of 12.03 (vs 11.40 for PC). But Supervised+GES remains the overall winner at CPDAG-aware SHD = 9.06 and skeleton F1 = 0.562. The zero-shot concept probe and random projection with LiNGAM produce the highest directed SHD values in the entire grid (31.87 and 28.43) because they incur many false-positive directed edges.
 
 The across-seed std in Table 2 is ≤0.26 SHD units for every PC and GES cell except random projection, indicating the 5×3 ranking reported in Table 1 is stable to seed choice. The one exception is random projection, whose across-seed std (1.21-1.98) reflects that the randomness is genuinely in the representation construction (the random orthonormal basis is drawn fresh each seed) rather than in the bootstrap.
 

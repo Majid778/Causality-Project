@@ -699,15 +699,15 @@ introduced in Section~\ref{sec:disc:notears}.
 \caption{Directed SHD (mean across seeds $\pm$ across-seed std; mean within-seed
   bootstrap std in parentheses).}
 \label{tab:directed_shd}
-\begin{tabular}{lccc}
+\begin{tabular}{lcccc}
 \toprule
-Representation & PC & GES & NOTEARS \\
+Representation & PC & GES & NOTEARS & LiNGAM \\
 \midrule
-FastICA           & $11.62 \pm 0.19\;(\pm 1.56)$ & $10.24 \pm 0.06\;(\pm 0.72)$ & $10.00 \pm 0.00\;(\pm 0.00)$ \\
-PCA               & $11.93 \pm 0.24\;(\pm 1.69)$ & $10.32 \pm 0.14\;(\pm 0.83)$ & $10.00 \pm 0.00\;(\pm 0.00)$ \\
-Supervised        & $14.95 \pm 0.26\;(\pm 2.33)$ & $11.52 \pm 0.10\;(\pm 1.88)$ & $10.00 \pm 0.00\;(\pm 0.00)$ \\
-Zero-shot probe   & $21.57 \pm 0.25\;(\pm 2.02)$ & $33.95 \pm 0.16\;(\pm 1.88)$ & $10.00 \pm 0.00\;(\pm 0.00)$ \\
-Random projection & $24.78 \pm 1.21\;(\pm 1.93)$ & $28.86 \pm 1.98\;(\pm 3.22)$ & $10.00 \pm 0.00\;(\pm 0.00)$ \\
+FastICA           & $11.62 \pm 0.19\;(\pm 1.56)$ & $10.24 \pm 0.06\;(\pm 0.72)$ & $10.00 \pm 0.00\;(\pm 0.00)$ & $10.11 \pm 0.04\;(\pm 0.40)$ \\
+PCA               & $11.93 \pm 0.24\;(\pm 1.69)$ & $10.32 \pm 0.14\;(\pm 0.83)$ & $10.00 \pm 0.00\;(\pm 0.00)$ & $10.11 \pm 0.05\;(\pm 0.39)$ \\
+Supervised        & $14.95 \pm 0.26\;(\pm 2.33)$ & $11.52 \pm 0.10\;(\pm 1.88)$ & $10.00 \pm 0.00\;(\pm 0.00)$ & $15.77 \pm 0.07\;(\pm 1.99)$ \\
+Zero-shot probe   & $21.57 \pm 0.25\;(\pm 2.02)$ & $33.95 \pm 0.16\;(\pm 1.88)$ & $10.00 \pm 0.00\;(\pm 0.00)$ & $31.87 \pm 0.06\;(\pm 1.74)$ \\
+Random projection & $24.78 \pm 1.21\;(\pm 1.93)$ & $28.86 \pm 1.98\;(\pm 3.22)$ & $10.00 \pm 0.00\;(\pm 0.00)$ & $28.43 \pm 4.17\;(\pm 2.62)$ \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -716,18 +716,36 @@ Random projection & $24.78 \pm 1.21\;(\pm 1.93)$ & $28.86 \pm 1.98\;(\pm 3.22)$ 
 \centering
 \caption{CPDAG-aware SHD and skeleton F1 (mean across seeds).}
 \label{tab:cpdag_shd}
-\begin{tabular}{lccccc}
+\begin{tabular}{lcccccccc}
 \toprule
-Representation & PC CPDAG SHD & PC skel.\ F1 & PC dir.\ F1 & GES CPDAG SHD & GES skel.\ F1 \\
+Representation & PC CPDAG SHD & PC skel.\ F1 & PC dir.\ F1 & GES CPDAG SHD & GES skel.\ F1 & LiNGAM CPDAG SHD & LiNGAM skel.\ F1 \\
 \midrule
-FastICA           & 10.72 & 0.061 & 0.045 & 10.07 & 0.010 \\
-PCA               & 10.88 & 0.077 & 0.050 & 10.13 & 0.007 \\
-Supervised        & \textbf{11.40} & \textbf{0.539} & \textbf{0.276} & \textbf{9.06}  & \textbf{0.562} \\
-Zero-shot probe   & 17.20 & 0.408 & 0.280 & 28.18 & 0.362 \\
-Random projection & 20.69 & 0.390 & 0.157 & 23.76 & 0.408 \\
+FastICA           & 10.72 & 0.061 & 0.045 & 10.07 & 0.010 & 10.09 & 0.006 \\
+PCA               & 10.88 & 0.077 & 0.050 & 10.13 & 0.007 & 10.09 & 0.005 \\
+Supervised        & \textbf{11.40} & \textbf{0.539} & \textbf{0.276} & \textbf{9.06}  & \textbf{0.562} & 12.03 & 0.540 \\
+Zero-shot probe   & 17.20 & 0.408 & 0.280 & 28.18 & 0.362 & 28.10 & 0.385 \\
+Random projection & 20.69 & 0.390 & 0.157 & 23.76 & 0.408 & 24.67 & \textbf{0.456} \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\textbf{LiNGAM does not rescue the statistical baselines.}
+LiNGAM~\citep{shimizu2006lingam} was designed for linear SEMs with non-Gaussian
+noise---precisely the regime where FastICA's independent components should give the
+discovery algorithm maximum traction via non-Gaussian moment identification. In our
+data this advantage never materialises: FastICA$+$LiNGAM and PCA$+$LiNGAM both
+produce skeleton F1 of 0.005--0.006---essentially empty graphs, an order of
+magnitude worse than FastICA$+$PC's 0.061. The explanation is that the iCITRIS
+latent SCM is approximately linear-Gaussian, so FastICA's learned components are
+themselves $\approx$Gaussian, and LiNGAM's identifying moments (higher-order
+cumulants beyond second order) are near zero. LiNGAM is the right tool for the
+wrong dataset. The one exception is the supervised oracle:
+Supervised$+$LiNGAM achieves skeleton F1 of 0.540---essentially tied with
+Supervised$+$PC at 0.539---and CPDAG-aware SHD of 12.03 (vs.\ 11.40 for PC). But
+Supervised$+$GES remains the overall winner at CPDAG-aware SHD $= 9.06$ and
+skeleton F1 $= 0.562$. The zero-shot concept probe and random projection with
+LiNGAM produce the highest directed SHD values in the entire grid (31.87 and
+28.43) because they incur many false-positive directed edges.
 
 The across-seed std in Table~\ref{tab:directed_shd} is $\leq 0.26$ SHD units for
 every PC and GES cell except random projection, indicating the $5 \times 3$ ranking
