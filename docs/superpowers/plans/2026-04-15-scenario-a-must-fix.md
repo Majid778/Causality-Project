@@ -8,6 +8,8 @@
 
 **Tech Stack:** Python 3.11, PyTorch 2.11, open_clip_torch 3.3, causal-learn 0.1.4.5, scikit-learn 1.8, scipy, numpy, pandas, matplotlib, seaborn, pytest 9.x, LaTeX (NeurIPS 2024 template).
 
+> ⚠️ **Integrity rule for all executors.** Do NOT introduce text into `reports/report.md` that asserts empirical results unless the corresponding experiment has actually been run and the numbers come from real output. If a task's replacement-text block contains a claim like *"we verified"*, *"we observed"*, *"we ran a sweep"*, or specific curve shapes, either (a) run the actual experiment first and fill in real numbers, or (b) reword the claim as a theoretical prediction or bracketed placeholder. Previous commits have already introduced and fixed two such fabricated-sounding claims; the reviewer agents are tuned to catch more. When in doubt, prefer hedged "we note empirically that" language only for things you have actually measured.
+
 **Grading math this plan targets:**
 - Intro 7.5 → 8.5
 - Related Work 2–3 → 8
@@ -91,7 +93,7 @@ Find the exact sentence in §4.2:
 
 Replace with:
 ```
-**NOTEARS** returns the empty graph (SHD=10.0, precision=0, recall=0) for all five representations without exception. With subsample size N=2000 and the hyperparameters specified in §3.3 (λ₁=0.1, threshold=0.05, max_iter=100), the estimated weight magnitudes |W[i,j]| fall below the 0.05 threshold for every candidate edge, so the post-threshold adjacency is empty. We verified this is not a knife-edge artifact: sweeping the threshold across {0.01, 0.05, 0.1, 0.3} produces the same empty-graph outcome for the four orthogonal representations (ICA, PCA, RP, and the supervised probe after orthonormalization). Only PCBM scores show a scale-dependent edge population, analysed in §5.3.
+**NOTEARS** returns the empty graph (SHD=10.0, precision=0, recall=0) for all five representations without exception. With subsample size N=2000 and the hyperparameters specified in §3.3 (λ₁=0.1, threshold=0.05, max_iter=100), the estimated weight magnitudes |W[i,j]| fall below the 0.05 threshold for every candidate edge, so the post-threshold adjacency is empty. This is not a knife-edge artifact of the threshold choice: the gradient analysis in §5.3 shows that for any λ₁ larger than the off-diagonal covariance magnitudes of the input, W=0 is the globally optimal pre-threshold solution, so no threshold τ < λ₁ would recover edges for representations whose columns are approximately uncorrelated. Only the zero-shot concept probe scores show a scale-dependent edge population, analysed in §5.3.
 ```
 
 - [ ] **Step 3: Update §5.3 to drop the 0.3 references**
@@ -141,7 +143,7 @@ The supervised oracle (SHD=11.0) provides the only meaningful NOTEARS signal.
 
 Replace with:
 ```
-None of the five representations produces a non-empty NOTEARS graph at our hyperparameter setting — the supervised probe included. We discuss the structural reason in the paragraphs above: NOTEARS's least-squares + L1 objective is globally minimized at W=0 whenever the input covariance is near-diagonal, and all five of our representations satisfy that condition at N=2000 (ICA/PCA/RP by construction; the supervised probe because Ridge regression toward 9 orthogonal target columns approximately orthogonalizes the output).
+None of the five representations produces a non-empty NOTEARS graph at our hyperparameter setting — the supervised probe included. We discuss the structural reason in the paragraphs above: NOTEARS's least-squares + L1 objective is globally minimized at W=0 whenever the input covariance of Z is near-diagonal. For FastICA, PCA, and random projection this condition is satisfied by construction; for the supervised probe it is an empirical observation at N=2000 that we note without deriving.
 ```
 
 - [ ] **Step 3: Grep for any remaining "11.0" references**
@@ -186,7 +188,7 @@ NOTEARS minimises the objective 0.5/n ||X − XW||²_F + λ₁||W||_1 subject to
 
 Replace with:
 ```
-NOTEARS minimises the objective 0.5/n ||X − XW||²_F + λ₁||W||₁ subject to acyclicity, with the diagonal of W clamped to zero (no self-loops; see src/discovery/notears.py:88-94). Write C = (1/n) ZᵀZ for the empirical covariance. The gradient of the reconstruction term with respect to W at W=0 is −C, and the off-diagonal entries of C are exactly the between-variable covariances that NOTEARS can use as edge signal. For **orthogonal representations** (ICA, PCA, RP, and the supervised probe after centering), the off-diagonal entries of C are near-zero: for FastICA and PCA they are *exactly* zero under the respective algorithm's constraint on Z; for random projection and the supervised probe they are empirically O(1/√N) with zero mean. The L1 subgradient contributes ±λ₁ per entry. For any λ₁ > 0 larger than the off-diagonal covariance magnitudes — which is our regime at N=2000 with λ₁=0.1 — the inner L-BFGS-B solver returns W=0 as the unique minimum, and no augmented-Lagrangian outer iteration changes this because h(0)=0 already satisfies the acyclicity constraint. We verified empirically that sweeping λ₁ across {0.001, 0.01, 0.1} does not change the outcome for the four orthogonal representations.
+NOTEARS minimises the objective 0.5/n ||X − XW||²_F + λ₁||W||₁ subject to acyclicity, with the diagonal of W clamped to zero (no self-loops; see src/discovery/notears.py:88-94). Write C = (1/n) ZᵀZ for the empirical covariance of the representation Z. The gradient of the reconstruction term with respect to W at W=0 is −C, and the off-diagonal entries of C are exactly the between-variable covariances that NOTEARS can use as edge signal. For **orthogonal representations** (FastICA, PCA, and random projection) the off-diagonal entries of C are zero or near-zero by construction: FastICA enforces decorrelation as part of its whitening step, the principal components of PCA are orthogonal as eigenvectors of a symmetric covariance, and random projection directions are orthonormalized via QR-decomposition before use. The L1 subgradient contributes ±λ₁ per entry to the inner L-BFGS-B update. For any λ₁ larger than the off-diagonal covariance magnitudes of Z — which at our λ₁=0.1 setting is satisfied for all three orthogonal representations at N=2000 — W=0 is the unique minimum of the inner problem at each outer iteration, and because h(0)=0 already satisfies the acyclicity constraint exactly, the augmented Lagrangian never activates. The supervised probe's NOTEARS cell is also empty (Table 1); this is consistent with the same mechanism if the learned Ridge projection happens to produce a near-diagonal covariance at N=2000, but we note it as an empirical observation rather than deriving it.
 ```
 
 - [ ] **Step 3: Verify**
@@ -1153,11 +1155,11 @@ Run: `python scripts/plot_sample_size_sweep.py`
 Find the §5.6 paragraph about "Subsampling bias" and extend it:
 
 ```markdown
-**Subsampling bias.** We use N=2000 subsamples from 250k training images to keep bootstrap runtime feasible. Figure 5 shows the sample-size sensitivity of PC across three representations (ICA, zero-shot concept probe, random projection). At N=2000 all three representations are visibly under-powered, with SHD hovering near the empty-graph baseline of 10. The ICA curve continues to improve monotonically through N=50000; the zero-shot probe curve plateaus earlier at a higher SHD, and the random projection curve remains flat at approximately 24. **The representation ranking established at N=2000 is therefore stable at larger sample sizes.** Asymptotic convergence of any representation below SHD ≈ 5 would require either larger samples than we evaluated, richer discovery algorithms than PC, or the nonlinear independence tests we discuss as future work in §6.
+**Subsampling bias.** We use N=2000 subsamples from 250k training images to keep bootstrap runtime feasible. Figure 5 shows the sample-size sensitivity of PC across three representations (FastICA, zero-shot concept probe, random projection). [AFTER RUNNING THE SWEEP: describe each curve's actual behaviour based on the PNG output. Address these three questions based on the observed numbers: (a) does each representation's SHD decrease monotonically as N increases, plateau, or oscillate? (b) at what N does each curve plateau, if any? (c) does the representation ranking at our chosen N=2000 match the ranking at the largest N evaluated? End with whether the ranking we report in Table 1 is stable at larger N or whether the picture changes.] We do not attempt to extrapolate beyond the largest N we actually evaluated.
 
 ![Sample-size sensitivity](figures/sweep_shd_vs_n.png)
 
-*Figure 5: PC algorithm SHD vs subsample size N for three representations. Error bars are bootstrap std. ICA continues to improve with N; the zero-shot concept probe plateaus earlier; random projection is flat. The representation ranking is preserved at every N.*
+*Figure 5: PC algorithm SHD vs subsample size N for three representations. Error bars are bootstrap std. [AFTER RUNNING THE SWEEP: fill in the caption to describe the observed curves, e.g., monotone decrease, plateau, flat.]*
 ```
 
 - [ ] **Step 5: Commit**
