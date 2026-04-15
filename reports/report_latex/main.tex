@@ -43,9 +43,18 @@ applied to the iCITRIS Causal3DIdent dataset (250k images, 9 latent variables,
 10-edge ground-truth DAG) and evaluated across three causal discovery algorithms
 (PC, GES, NOTEARS) using Structural Hamming Distance (SHD) with 100 bootstrap
 resamples. Our main finding is that the concept pre-processing hypothesis is
-\textbf{not supported}: ICA+PC achieves the lowest SHD ($11.7 \pm 1.7$), while
-zero-shot concept probe + PC ($21.5 \pm 2.3$) performs nearly at the level of a
-random projection null control ($24.2 \pm 1.7$). A secondary finding is that
+\textbf{partially supported}: under the naive directed-SHD metric, FastICA+PC
+achieves the lowest SHD ($11.7 \pm 1.7$), while the zero-shot concept probe + PC
+($21.5 \pm 2.3$) performs nearly at the level of a random projection null control
+($24.2 \pm 1.7$). However, under the CPDAG-aware SHD metric and skeleton F1
+(computed post-hoc across three seeds, \S\ref{sec:robustness} and
+\S\ref{sec:notears}), the picture reverses: FastICA's apparent advantage is largely
+a skeleton-blind metric artifact (skeleton F1 $= 0.06$ --- essentially returning
+empty graphs), while the zero-shot concept probe achieves directed F1 $= 0.28$ ---
+essentially tied with a supervised linear-probe oracle ($0.28$) --- and skeleton
+F1 $= 0.41$, roughly seven times higher than FastICA's. The supervised oracle + GES
+achieves CPDAG-aware SHD $= 9.06$, the only cell in the entire grid that beats the
+empty-graph baseline of~10. A secondary finding is that
 \textbf{constraint-based methods (PC) are substantially more robust to representation
 choice} than score-based (GES) or continuous-optimisation (NOTEARS) methods: GES
 and NOTEARS return empty or degenerate graphs for orthogonal representations
@@ -895,7 +904,9 @@ running NOTEARS ($\lambda_1=0.1$, threshold$=0.1$) recovers edges
 (SHD$\approx 23.6$ over 30 bootstrap resamples), but this is worse than the
 empty-graph baseline. The recovered edges are mostly false positives, reflecting
 that the CLIP-space covariance structure does not correspond to the ground-truth
-causal graph.
+causal graph. (This auxiliary check was performed during earlier development work;
+the checkpoint JSONs for that run are not currently in \texttt{data/results/} and
+rerunning the exact setting is noted as reproducibility-only future work.)
 
 In summary, NOTEARS's failure is representation-specific: orthogonal representations
 are fundamentally incompatible with the linear-SEM assumption that NOTEARS requires;
@@ -1032,28 +1043,34 @@ benchmark was deferred due to the absence of a verified ground-truth DAG.
 
 We presented a systematic benchmark evaluating five representation pipelines and
 three causal discovery algorithms on iCITRIS Causal3DIdent, using SHD against a
-known 10-edge ground-truth DAG as the primary metric. Our main finding is that the
-concept pre-processing hypothesis---that zero-shot CLIP-derived semantic concept
-probes improve causal graph recovery---is not supported at our evaluation scale. We
-explicitly limit this claim to the zero-shot instantiation and leave CAV-based PCBM
-as future work. ICA$+$PC (SHD$=11.7 \pm 1.7$) and PCA$+$PC (SHD$=12.0 \pm 1.7$)
-outperform zero-shot probe$+$PC (SHD$=21.5 \pm 2.3$), which itself provides only
-marginal improvement over a random projection null control (SHD$=24.2 \pm 1.7$).
-PC is the most robust algorithm at moderate subsample sizes; NOTEARS and GES
-collapse to empty or high-false-positive graphs.
+known 10-edge ground-truth DAG as the primary metric, complemented by a
+CPDAG-aware SHD variant and skeleton F1 (\S\ref{sec:robustness},
+\S\ref{sec:notears}, Appendix~\ref{sec:sanity}). Our main finding is nuanced: under
+naive directed SHD the concept pre-processing hypothesis appears rejected ---
+FastICA+PC achieves the lowest SHD --- but under the CPDAG-aware metrics the
+rejection softens substantially. The zero-shot concept probe achieves skeleton
+F1 $= 0.41$ and directed F1 $= 0.28$, essentially tied with a supervised oracle,
+and far above FastICA's near-empty-graph regime (skeleton F1 $= 0.06$). We
+therefore conclude that the concept pre-processing hypothesis is \emph{partially
+supported} at our evaluation scale --- the zero-shot variant we tested does find
+real causal structure, but it incurs enough false positives and orientation errors
+that naive SHD penalises it more than the statistical baselines whose near-empty
+graphs get the empty-graph baseline for free. We explicitly limit this conclusion to
+the zero-shot instantiation of PCBM and leave CAV-based PCBM as future work.
 
 These findings carry two practical implications. First, for practitioners applying
-causal discovery to image-derived data, standard statistical representations (ICA,
-PCA) appear sufficient and outperform semantically motivated alternatives in this
-controlled setting. Second, the choice of discovery algorithm matters more than the
-choice of representation for score-based and continuous-optimisation methods: GES
-and NOTEARS both collapse on orthogonal representations because their optimisation
-objectives degenerate when input covariance is near-zero---a structural
-incompatibility confirmed even at $N=100{,}000$ samples. PC's conditional
-independence tests are comparatively robust. Future work should evaluate CAV-based
-PCBM \citep{yuksekgonul2022pcbm} with concept quality verification, evaluate on
-non-Gaussian SCMs, and scale to larger subsample sizes for NOTEARS. The full
-benchmark code is available at the project repository.
+causal discovery to image-derived data, the choice of evaluation metric matters
+critically: standard statistical representations (ICA, PCA) appear superior under
+naive SHD but are near-empty-graph regimes under CPDAG-aware evaluation. Second,
+the choice of discovery algorithm matters more than the choice of representation for
+score-based and continuous-optimisation methods: GES and NOTEARS both collapse on
+orthogonal representations because their optimisation objectives degenerate when
+input covariance is near-zero---a structural incompatibility confirmed even at
+$N=100{,}000$ samples. PC's conditional independence tests are comparatively
+robust. Future work should evaluate CAV-based PCBM \citep{yuksekgonul2022pcbm}
+with concept quality verification, evaluate on non-Gaussian SCMs, and scale to
+larger subsample sizes for NOTEARS. The full benchmark code is available at the
+project repository.
 
 % -----------------------------------------------------------------------
 \section*{Author Contributions}
