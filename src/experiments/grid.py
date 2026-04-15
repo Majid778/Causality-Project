@@ -15,7 +15,7 @@ ALGO_NAMES = ["pc", "ges", "notears"]
 # Private helpers
 # ---------------------------------------------------------------------------
 
-def _build_repr(repr_name, n_components=9):
+def _build_repr(repr_name, n_components=9, random_state=42):
     from src.representations import (
         PCBMRepresentation,
         SupervisedProbeRepresentation,
@@ -26,9 +26,9 @@ def _build_repr(repr_name, n_components=9):
     _REPR_MAP = {
         "pcbm":       lambda n: PCBMRepresentation(n_components=n),
         "supervised": lambda n: SupervisedProbeRepresentation(n_components=n),
-        "ica":        lambda n: ICARepresentation(n_components=n),
-        "pca":        lambda n: PCARepresentation(n_components=n),
-        "rp":         lambda n: RandomProjectionRepresentation(n_components=n),
+        "ica":        lambda n: ICARepresentation(n_components=n, random_state=random_state),
+        "pca":        lambda n: PCARepresentation(n_components=n, random_state=random_state),
+        "rp":         lambda n: RandomProjectionRepresentation(n_components=n, random_state=random_state),
     }
     if repr_name not in _REPR_MAP:
         raise ValueError(f"Unknown repr: {repr_name!r}. Choose from {list(_REPR_MAP)}")
@@ -96,7 +96,7 @@ def run_cell(
     )
 
     # 1. Build and fit representation
-    repr_obj = _build_repr(repr_name, n_components=gt_adj.shape[0])
+    repr_obj = _build_repr(repr_name, n_components=gt_adj.shape[0], random_state=random_state)
     if repr_name == "supervised":
         if labels is None:
             raise ValueError("labels required for supervised representation")

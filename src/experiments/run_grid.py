@@ -11,6 +11,7 @@ Options:
     --results_dir   output directory for checkpoint JSONs (default: data/results)
     --repr          subset of repr names to run (default: all 5)
     --algo          subset of algo names to run (default: all 3)
+    --seed          base random seed for bootstrap and representations (default: 42)
 """
 
 import argparse
@@ -184,6 +185,10 @@ def main():
         "--algo", nargs="+", default=None,
         help="Algo names to run (default: all 3)",
     )
+    parser.add_argument(
+        "--seed", type=int, default=42,
+        help="Base random seed, threaded through bootstrap and representations (default: 42)",
+    )
     args = parser.parse_args()
 
     from src.experiments.grid import run_all_cells, build_results_table
@@ -213,6 +218,7 @@ def main():
             n_resamples=args.n_resamples,
             subsample_size=args.subsample_size,
             subsample_size_map=subsample_size_map,
+            random_state=args.seed,
             repr_names=args.repr,
             algo_names=args.algo,
         )
