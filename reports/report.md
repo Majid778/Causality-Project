@@ -285,6 +285,24 @@ Two complementary explanations may account for this:
 
 **Concept-latent misalignment.** The zero-shot concept probe bank consists of 9 CLIP text directions for the CAUSAL3D\_VARIABLES labels (e.g., "x position of the object"). These text directions were selected by the researchers and their alignment with the actual latent factors in the rendered images was not empirically verified. If the text directions do not accurately span the subspace of latent variation, the concept scores will mix causal information with noise, degrading discovery.
 
+**Quantitative alignment check.** We tested the concept-latent misalignment hypothesis directly by computing Spearman rank correlations between each zero-shot concept score and its matching ground-truth latent over the full training set:
+
+| Variable | Concept prompt (truncated) | Spearman r | \|r\| |
+|---|---|---:|---:|
+| `x_pos` | a three-dimensional object positioned to the left or ri... | -0.001 | 0.001 |
+| `y_pos` | a three-dimensional object positioned high or low verti... | +0.200 | 0.200 |
+| `z_pos` | a three-dimensional object near or far from the viewer ... | +0.031 | 0.031 |
+| `rot_alpha` | an object rotated around the vertical axis, viewed from... | -0.063 | 0.063 |
+| `rot_beta` | an object tilted forward or backward relative to the ca... | -0.021 | 0.021 |
+| `spot_theta` | a bright spotlight shining from a specific horizontal d... | +0.036 | 0.036 |
+| `obj_hue` | a three-dimensional object with a vivid specific color ... | -0.070 | 0.070 |
+| `spot_hue` | colored light illuminating a scene with a specific hue | -0.084 | 0.084 |
+| `bg_hue` | a background surface with a distinct color hue | -0.280 | 0.280 |
+
+**Summary:** N=252000, mean |r| = 0.088, median |r| = 0.063, max |r| = 0.280, min |r| = 0.001, count |r| ≥ 0.10: 2/9, count |r| ≥ 0.30: 0/9
+
+If the text directions accurately spanned the latent subspace, we would expect large |r| values for each concept. The actual numbers show a median |r| of 0.063, with only 2 of 9 concepts clearing the |r| ≥ 0.10 sanity threshold and none reaching |r| ≥ 0.30; six of nine variables have |r| < 0.10, and `x_pos` is essentially uncorrelated (|r| = 0.001). This directly supports the misalignment explanation: the zero-shot text-embedding approach captures surface-level semantic gist but does not faithfully encode the continuous axes of variation that iCITRIS's 3D renderer actually uses. A CAV-trained PCBM (deferred to future work) would replace these text directions with SVM-learned concept vectors and is the natural stronger test of the concept pre-processing hypothesis.
+
 **Statistical sufficiency of independence.** The iCITRIS Causal3DIdent SCM is approximately linear-Gaussian over its latent factors. For such data, ICA directly optimises for statistical independence, which is closely related to the Causal Markov Condition. In this regime, a method grounded in information-theoretic independence (ICA) may be theoretically better suited than one grounded in semantic alignment (zero-shot CLIP concept probe). The concept pre-processing hypothesis may be better tested on SCMs where the causal factors correspond to named visual attributes in a non-linear, non-Gaussian generative process.
 
 ### 6.2 Why ICA and PCA Perform Similarly
