@@ -1,8 +1,9 @@
-"""CLI for batch CLIP RN50 embedding extraction.
+"""CLI for batch CLIP embedding extraction.
 
 Usage:
     python scripts/extract_embeddings.py --dataset all
     python scripts/extract_embeddings.py --dataset causal3dident --device cuda
+    python scripts/extract_embeddings.py --dataset causal3dident --model ViT-B-16
     python scripts/extract_embeddings.py --dataset cub200 --batch-size 128
 """
 
@@ -16,7 +17,7 @@ import yaml
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Extract CLIP RN50 embeddings from datasets."
+        description="Extract CLIP embeddings from datasets."
     )
     parser.add_argument(
         "--dataset",
@@ -42,6 +43,18 @@ def main() -> None:
         default=None,
         help="Batch size for embedding extraction (default: from config).",
     )
+    parser.add_argument(
+        "--model",
+        type=str,
+        default="RN50",
+        help="CLIP architecture (default: RN50). Example: ViT-B-16, ViT-L-14.",
+    )
+    parser.add_argument(
+        "--pretrained",
+        type=str,
+        default="openai",
+        help="Pretrained weights source (default: openai).",
+    )
     args = parser.parse_args()
 
     # Load config
@@ -58,6 +71,10 @@ def main() -> None:
     batch_size = args.batch_size or emb_config["batch_size"]
     output_dir = Path(emb_config["output_dir"])
 
+    # Normalize model name to a filesystem-safe slug
+    # e.g. "ViT-B-16" -> "vitb16", "RN50" -> "rn50"
+    model_slug = args.model.lower().replace("-", "").replace("/", "")
+
     # Import here to avoid slow torch import when just checking --help
     from src.data.causal3dident import load_causal3dident_images
     from src.data.cub200 import load_cub200_images
@@ -72,6 +89,7 @@ def main() -> None:
     for ds_name in datasets:
         print(f"\n{'='*60}")
         print(f"Extracting embeddings for: {ds_name}")
+        print(f"Model: {args.model}  pretrained: {args.pretrained}")
         print(f"{'='*60}")
 
         t_start = time.time()
@@ -79,20 +97,24 @@ def main() -> None:
         if ds_name == "causal3dident":
             raw_dir = Path(data_config["causal3dident"]["raw_dir"]).parent
             image_paths = load_causal3dident_images(raw_dir)
-            output_path = output_dir / emb_config["causal3dident_file"]
+            # Use model-slug suffix so different backbones don't clash on disk
+            output_path = output_dir / f"causal3dident_clip_{model_slug}.npy"
         else:
             raw_dir = Path(data_config["cub200"]["raw_dir"]).parent
             image_paths = load_cub200_images(raw_dir)
-            output_path = output_dir / emb_config["cub200_file"]
+            output_path = output_dir / f"cub200_clip_{model_slug}.npy"
 
         print(f"Found {len(image_paths)} images")
         print(f"Output: {output_path}")
         print(f"Batch size: {batch_size}")
 
         embeddings = extract_clip_embeddings(
-            image_paths, output_path,
+            image_paths,
+            output_path,
             batch_size=batch_size,
             device=args.device,
+            model_name=args.model,
+            pretrained=args.pretrained,
         )
 
         elapsed = time.time() - t_start

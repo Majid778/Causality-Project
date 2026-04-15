@@ -22,15 +22,20 @@ from pathlib import Path
 LATENT_COLS = [0, 1, 2, 3, 4, 6, 7, 8, 9]
 
 
-def load_causal3dident_data(data_dir="data", split="train"):
+def load_causal3dident_data(data_dir="data", split="train", backbone="rn50"):
     """Load Causal3DIdent embeddings, latent labels, and ground-truth DAG.
 
     Extracts CLIP embeddings lazily: if the .npy cache exists it is loaded
-    directly; otherwise embedding extraction is run first.
+    directly; otherwise embedding extraction is run first (RN50 only).
 
-    The function tries two embedding cache layouts (in order):
-      1. ``embeddings/causal3dident_clip_rn50.npy``  — current layout
-      2. ``embeddings/causal3dident_{split}.npy``     — legacy layout
+    Embedding cache resolution by backbone:
+      rn50:
+        1. ``embeddings/causal3dident_clip_rn50.npy``  — current layout
+        2. ``embeddings/causal3dident_{split}.npy``     — legacy layout
+        3. Extract on-the-fly from raw images (last resort)
+      vitb16:
+        1. ``embeddings/causal3dident_clip_vitb16.npy`` — only option
+           (if missing, raises FileNotFoundError with instructions)
 
     For raw latents it tries two layouts (in order):
       1. Per-object files ``raw/causal3dident/trainset/raw_latents_{0..6}.npy``
@@ -41,10 +46,12 @@ def load_causal3dident_data(data_dir="data", split="train"):
     Args:
         data_dir: Project data directory root.
         split: "train" or "test".
+        backbone: CLIP backbone slug for embedding cache selection. One of
+            "rn50" (default) or "vitb16".
 
     Returns:
         Tuple of (embeddings, labels, gt_adj, latents_all) where
-        - embeddings: (N, 1024) float32 CLIP embeddings
+        - embeddings: (N, D) float32 CLIP embeddings (D depends on backbone)
         - labels: (N, 9) float32 latent values (LATENT_COLS selected)
         - gt_adj: (9, 9) int binary adjacency matrix
         - latents_all: (N, 10) float32 raw latents (all 10 cols, for ICC)
@@ -52,22 +59,39 @@ def load_causal3dident_data(data_dir="data", split="train"):
     data_dir = Path(data_dir)
 
     # ------------------------------------------------------------------
-    # 1. Embeddings — try current layout first, then legacy path
+    # 1. Embeddings — resolve path based on backbone
     # ------------------------------------------------------------------
-    emb_path_current = data_dir / "embeddings" / "causal3dident_clip_rn50.npy"
-    emb_path_legacy = data_dir / "embeddings" / f"causal3dident_{split}.npy"
-
-    if emb_path_current.exists():
-        embeddings = np.load(emb_path_current).astype(np.float32)
-    elif emb_path_legacy.exists():
-        embeddings = np.load(emb_path_legacy).astype(np.float32)
+    if backbone == "rn50":
+        emb_candidates = [
+            data_dir / "embeddings" / "causal3dident_clip_rn50.npy",
+            data_dir / "embeddings" / f"causal3dident_{split}.npy",
+        ]
+        embeddings = None
+        for p in emb_candidates:
+            if p.exists():
+                embeddings = np.load(p).astype(np.float32)
+                break
+        if embeddings is None:
+            from src.data.causal3dident import load_causal3dident_images
+            from src.data.embeddings import extract_clip_embeddings
+            img_dir = data_dir / "3DINDENT_DATA" / f"3dident_{split}" / "3dident" / split / "images"
+            img_paths = load_causal3dident_images(img_dir)
+            emb_path_out = emb_candidates[0]
+            emb_path_out.parent.mkdir(parents=True, exist_ok=True)
+            embeddings = extract_clip_embeddings(img_paths, emb_path_out)
+    elif backbone == "vitb16":
+        emb_path_vitb16 = data_dir / "embeddings" / "causal3dident_clip_vitb16.npy"
+        if not emb_path_vitb16.exists():
+            raise FileNotFoundError(
+                f"ViT-B/16 embedding cache not found: {emb_path_vitb16}\n"
+                "Run: python scripts/extract_embeddings.py "
+                "--dataset causal3dident --model ViT-B-16 --pretrained openai"
+            )
+        embeddings = np.load(emb_path_vitb16).astype(np.float32)
     else:
-        from src.data.causal3dident import load_causal3dident_images
-        from src.data.embeddings import extract_clip_embeddings
-        img_dir = data_dir / "3DINDENT_DATA" / f"3dident_{split}" / "3dident" / split / "images"
-        img_paths = load_causal3dident_images(img_dir)
-        emb_path_legacy.parent.mkdir(parents=True, exist_ok=True)
-        embeddings = extract_clip_embeddings(img_paths, emb_path_legacy)
+        raise ValueError(
+            f"Unknown backbone: {backbone!r}. Choose 'rn50' or 'vitb16'."
+        )
 
     # ------------------------------------------------------------------
     # 2. Raw latents — try per-object files, then legacy single file
@@ -222,6 +246,10 @@ def main():
         "--seed", type=int, default=42,
         help="Base random seed, threaded through bootstrap and representations (default: 42)",
     )
+    parser.add_argument(
+        "--backbone", type=str, default="rn50", choices=["rn50", "vitb16"],
+        help="CLIP backbone for embedding cache selection (default: rn50).",
+    )
     args = parser.parse_args()
 
     from src.experiments.grid import run_all_cells, build_results_table
@@ -229,7 +257,9 @@ def main():
     for dataset_name in args.datasets:
         print(f"\n=== {dataset_name} ===")
         if dataset_name == "causal3dident":
-            X, labels, gt_adj, raw_latents = load_causal3dident_data(split=args.split)
+            X, labels, gt_adj, raw_latents = load_causal3dident_data(
+                split=args.split, backbone=args.backbone
+            )
         else:
             X, labels, gt_adj, raw_latents = load_cub200_data()
 
