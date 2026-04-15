@@ -27,8 +27,18 @@ def load_causal3dident_data(data_dir="data", split="train"):
     Extracts CLIP embeddings lazily: if the .npy cache exists it is loaded
     directly; otherwise embedding extraction is run first.
 
+    The function tries two embedding cache layouts (in order):
+      1. ``embeddings/causal3dident_clip_rn50.npy``  — current layout
+      2. ``embeddings/causal3dident_{split}.npy``     — legacy layout
+
+    For raw latents it tries two layouts (in order):
+      1. Per-object files ``raw/causal3dident/trainset/raw_latents_{0..6}.npy``
+         (current layout, 7 × 36 k rows, concatenated to (N, 10))
+      2. A single ``raw/causal3dident/trainset/latents.npy`` file — legacy
+      3. The old monolithic path under ``3DINDENT_DATA/``
+
     Args:
-        data_dir: Project data directory (contains 3DINDENT_DATA/ subdir).
+        data_dir: Project data directory root.
         split: "train" or "test".
 
     Returns:
@@ -39,25 +49,49 @@ def load_causal3dident_data(data_dir="data", split="train"):
         - latents_all: (N, 10) float32 raw latents (all 10 cols, for ICC)
     """
     data_dir = Path(data_dir)
-    emb_path = data_dir / "embeddings" / f"causal3dident_{split}.npy"
 
-    if emb_path.exists():
-        embeddings = np.load(emb_path).astype(np.float32)
+    # ------------------------------------------------------------------
+    # 1. Embeddings — try current layout first, then legacy path
+    # ------------------------------------------------------------------
+    emb_path_current = data_dir / "embeddings" / "causal3dident_clip_rn50.npy"
+    emb_path_legacy = data_dir / "embeddings" / f"causal3dident_{split}.npy"
+
+    if emb_path_current.exists():
+        embeddings = np.load(emb_path_current).astype(np.float32)
+    elif emb_path_legacy.exists():
+        embeddings = np.load(emb_path_legacy).astype(np.float32)
     else:
         from src.data.causal3dident import load_causal3dident_images
         from src.data.embeddings import extract_clip_embeddings
-        # Point at the split-specific images directory to avoid mixing train+test
         img_dir = data_dir / "3DINDENT_DATA" / f"3dident_{split}" / "3dident" / split / "images"
         img_paths = load_causal3dident_images(img_dir)
-        emb_path.parent.mkdir(parents=True, exist_ok=True)
-        embeddings = extract_clip_embeddings(img_paths, emb_path)
+        emb_path_legacy.parent.mkdir(parents=True, exist_ok=True)
+        embeddings = extract_clip_embeddings(img_paths, emb_path_legacy)
 
-    # Load latents and select active columns
-    latents_path = (
-        data_dir / "3DINDENT_DATA"
-        / f"3dident_{split}" / "3dident" / split / "latents.npy"
-    )
-    latents_all = np.load(latents_path).astype(np.float32)
+    # ------------------------------------------------------------------
+    # 2. Raw latents — try per-object files, then legacy single file
+    # ------------------------------------------------------------------
+    per_obj_dir = data_dir / "raw" / "causal3dident" / "trainset"
+    per_obj_files = sorted(per_obj_dir.glob("raw_latents_*.npy")) if per_obj_dir.exists() else []
+
+    if per_obj_files:
+        # Current layout: concatenate 7 per-object files → (N, 10)
+        latents_all = np.concatenate(
+            [np.load(p).astype(np.float32) for p in per_obj_files], axis=0
+        )
+    else:
+        # Fallback 1: single file in per-object dir
+        single_legacy = per_obj_dir / "latents.npy"
+        if single_legacy.exists():
+            latents_all = np.load(single_legacy).astype(np.float32)
+        else:
+            # Fallback 2: old monolithic path under 3DINDENT_DATA/
+            latents_path = (
+                data_dir / "3DINDENT_DATA"
+                / f"3dident_{split}" / "3dident" / split / "latents.npy"
+            )
+            latents_all = np.load(latents_path).astype(np.float32)
+
     labels = latents_all[:, LATENT_COLS]  # (N, 9)
 
     from src.data.ground_truth import get_causal3dident_ground_truth

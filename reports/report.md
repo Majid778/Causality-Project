@@ -225,15 +225,17 @@ Table 1 presents the full 5 × 3 results grid. Figure 1 shows the corresponding 
 
 **Table 1: SHD (mean ± std) and edge metrics across all 15 cells. Bold = best per algorithm column. Empty graph baseline = SHD 10.0.**
 
-| Representation | PC SHD | GES SHD | NOTEARS SHD | PC Prec | PC Rec | PC F1 |
-|----------------|--------|---------|-------------|---------|--------|-------|
-| **ICA** | **11.7 ± 1.7** | 10.0 ± 0.0 | 10.0 ± 0.0 | 0.080 | 0.022 | 0.034 |
-| **PCA** | 12.0 ± 1.7 | 10.0 ± 0.3 | 10.0 ± 0.0 | 0.070 | 0.020 | 0.030 |
-| **Supervised** | 13.8 ± 1.7 | **12.0 ± 0.2** | 10.0 ± 0.0 | **0.216** | **0.140** | **0.168** |
-| **Zero-shot probe** | 21.5 ± 2.3 | 26.4 ± 1.5 | 10.0 ± 0.0 | 0.185 | 0.339 | 0.239 |
-| **RP (null)** | 24.2 ± 1.7 | 26.2 ± 2.7 | 10.0 ± 0.0 | 0.173 | 0.375 | 0.236 |
+| Representation | PC SHD | GES SHD | NOTEARS SHD | PC Prec | PC Rec | PC F1 | PC ICC |
+|----------------|--------|---------|-------------|---------|--------|-------|-------:|
+| **ICA** | **11.7 ± 1.7** | 10.0 ± 0.0 | 10.0 ± 0.0 | 0.080 | 0.022 | 0.034 | — |
+| **PCA** | 12.0 ± 1.7 | 10.0 ± 0.3 | 10.0 ± 0.0 | 0.070 | 0.020 | 0.030 | — |
+| **Supervised** | 13.8 ± 1.7 | **12.0 ± 0.2** | 10.0 ± 0.0 | **0.216** | **0.140** | **0.168** | — |
+| **Zero-shot probe** | 21.5 ± 2.3 | 26.4 ± 1.5 | 10.0 ± 0.0 | 0.185 | 0.339 | 0.239 | 1.000 |
+| **RP (null)** | 24.2 ± 1.7 | 26.2 ± 2.7 | 10.0 ± 0.0 | 0.173 | 0.375 | 0.236 | — |
 
 *95% CI ranges: ICA+PC [10.0, 15.5], PCA+PC [10.0, 16.0], Supervised+PC [12.0, 17.5], Zero-shot probe+PC [18.0, 26.0], RP+PC [21.5, 28.0]. All NOTEARS CIs: [10.0, 10.0].*
+
+*ICC (Irrelevant Concept Contribution) is the fraction of stable discovered edges whose endpoints include a concept with |Spearman r| < 0.10 against its ground-truth latent. Higher values mean the discovered graph is driven by poorly-aligned concept dimensions. ICC is only meaningful for concept-based representations (the zero-shot concept probe row); for statistical representations it is reported as "—".*
 
 ![SHD Heatmap — iCITRIS Causal3DIdent](reports/figures/shd_heatmap_causal3dident.png)
 
