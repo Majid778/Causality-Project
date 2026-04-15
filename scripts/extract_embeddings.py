@@ -95,7 +95,13 @@ def main() -> None:
         t_start = time.time()
 
         if ds_name == "causal3dident":
-            raw_dir = Path(data_config["causal3dident"]["raw_dir"]).parent
+            # Config key may be "causal3dident_original" or "causal3dident"
+            c3d_key = (
+                "causal3dident_original"
+                if "causal3dident_original" in data_config
+                else "causal3dident"
+            )
+            raw_dir = Path(data_config[c3d_key]["raw_dir"]).parent
             image_paths = load_causal3dident_images(raw_dir)
             # Use model-slug suffix so different backbones don't clash on disk
             output_path = output_dir / f"causal3dident_clip_{model_slug}.npy"
