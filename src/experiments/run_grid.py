@@ -104,10 +104,11 @@ def load_causal3dident_data(data_dir="data", split="train"):
 def load_cub200_data(data_dir="data"):
     """Load CUB-200 embeddings, projected attribute labels, and ground-truth DAG.
 
-    Extracts CLIP embeddings lazily if the cache does not exist.
+    Extracts CLIP embeddings lazily if the cache does not exist. Handles
+    multiple on-disk layouts for the embeddings cache and the raw dataset.
 
     Args:
-        data_dir: Project data directory (contains CUB_2011_DATA/ subdir).
+        data_dir: Project data directory.
 
     Returns:
         Tuple of (embeddings, labels, gt_adj, None) where
@@ -117,23 +118,55 @@ def load_cub200_data(data_dir="data"):
         - None: raw_latents placeholder (CUB-200 has no Causal3DIdent latents)
     """
     data_dir = Path(data_dir)
-    emb_path = data_dir / "embeddings" / "cub200.npy"
 
-    if emb_path.exists():
-        embeddings = np.load(emb_path).astype(np.float32)
-    else:
+    # Embeddings cache: try current layout (cub200_clip_rn50.npy) then legacy
+    # (cub200.npy) then extract on the fly.
+    candidate_emb_paths = [
+        data_dir / "embeddings" / "cub200_clip_rn50.npy",
+        data_dir / "embeddings" / "cub200.npy",
+    ]
+    embeddings = None
+    for p in candidate_emb_paths:
+        if p.exists():
+            embeddings = np.load(p).astype(np.float32)
+            break
+
+    if embeddings is None:
         from src.data.cub200 import load_cub200_images
         from src.data.embeddings import extract_clip_embeddings
-        cub_dir = data_dir / "CUB_2011_DATA"
-        img_paths = load_cub200_images(cub_dir)
+        # Try multiple root directories for the raw dataset
+        for cub_root in [data_dir / "raw", data_dir / "CUB_2011_DATA", data_dir]:
+            try:
+                img_paths = load_cub200_images(cub_root)
+                break
+            except FileNotFoundError:
+                continue
+        else:
+            raise FileNotFoundError(
+                "CUB-200 images not found under data/raw/cub200, "
+                "data/CUB_2011_DATA, or data/. Run scripts/download_datasets.py "
+                "or extract the archive manually."
+            )
+        emb_path = candidate_emb_paths[0]
         emb_path.parent.mkdir(parents=True, exist_ok=True)
         embeddings = extract_clip_embeddings(img_paths, emb_path)
 
-    # Load attribute matrix and project to 10 expert group scores
+    # Load attribute matrix via the same multi-layout resolution
     from src.data.cub200 import load_cub200_attributes, EXPERT_ATTRIBUTE_GROUPS
     from src.data.ground_truth import CUB200_VARIABLES
-    cub_dir = data_dir / "CUB_2011_DATA"
-    attr_matrix, attr_names = load_cub200_attributes(cub_dir)
+    attr_matrix = None
+    attr_names = None
+    for attr_root in [data_dir / "raw", data_dir / "CUB_2011_DATA", data_dir]:
+        try:
+            attr_matrix, attr_names = load_cub200_attributes(attr_root)
+            break
+        except FileNotFoundError:
+            continue
+    if attr_matrix is None:
+        raise FileNotFoundError(
+            "CUB-200 attributes not found under data/raw/cub200, "
+            "data/CUB_2011_DATA, or data/."
+        )
     N = attr_matrix.shape[0]
     labels = np.zeros((N, 10), dtype=np.float32)
     for i, var in enumerate(CUB200_VARIABLES):

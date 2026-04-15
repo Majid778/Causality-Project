@@ -156,10 +156,24 @@ def load_cub200_attributes(
     direct_root = data_dir / "CUB_200_2011"
     cub_root = legacy_root if legacy_root.exists() else direct_root
 
-    # Load attribute names
-    attr_names_file = cub_root / "attributes" / "attributes.txt"
-    if not attr_names_file.exists():
-        raise FileNotFoundError(f"Attributes file not found: {attr_names_file}")
+    # Load attribute names. Some dataset layouts place attributes.txt inside
+    # the CUB-200 distribution (cub_root/attributes/attributes.txt), while
+    # other layouts place it one level up alongside the CUB_200_2011 folder
+    # (cub_root.parent / attributes.txt). Try both.
+    candidate_attr_name_files = [
+        cub_root / "attributes" / "attributes.txt",
+        cub_root.parent / "attributes.txt",
+    ]
+    attr_names_file = None
+    for p in candidate_attr_name_files:
+        if p.exists():
+            attr_names_file = p
+            break
+    if attr_names_file is None:
+        raise FileNotFoundError(
+            "attributes.txt not found under any of: "
+            + ", ".join(str(p) for p in candidate_attr_name_files)
+        )
 
     attr_names: list[str] = []
     with open(attr_names_file, "r") as f:
