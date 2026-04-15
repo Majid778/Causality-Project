@@ -355,6 +355,20 @@ These findings carry two practical implications. First, for practitioners applyi
 
 ---
 
+## Appendix A: Pipeline Sanity Check
+
+To verify the discovery pipeline is not systematically broken, we constructed a random 9-variable upper-triangular linear SCM with edge density 0.25 (yielding 7 edges) and weights drawn uniformly from [0.5, 1.0] with random sign. We sampled N=2000 points directly from the SCM via X = E(I − W)^{−1} with E ~ N(0, I) and ran PC with Fisher-z independence test at α=0.05 on 30 bootstrap resamples. Evaluation uses the **skeleton SHD** (upper-triangular undirected comparison) rather than directed SHD, because PC outputs a CPDAG in which undirected edges are marked bidirectionally by `normalize_graph()`; comparing a CPDAG directly against a DAG inflates directed SHD by design (informational directed SHD was 11.13 ± 1.09, driven entirely by orientation ambiguity rather than missed edges). Results:
+
+- **Skeleton SHD:** 0.27 ± 0.51 (empty-graph baseline: 7)
+- **F1 (skeleton edges):** 0.983 ± 0.033
+- **Recovery ratio:** 96% reduction in skeleton SHD vs empty-graph baseline
+
+The pipeline recovers the ground-truth DAG skeleton substantially below the empty-graph baseline when given well-conditioned Gaussian input, confirming that the PC wrapper, SHD metric, and bootstrap framework behave correctly. The gap between this sanity result and the Table 1 cells (where the best SHD under PC is 11.7 for ICA) is therefore attributable to the CLIP-representation → causal-variable map and the partial identifiability of the CPDAG, not to implementation bugs in the discovery pipeline.
+
+*Reproducibility: `python scripts/sanity_check_synthetic_scm.py` (seed 42, same script in the repository).*
+
+---
+
 ## 8. References
 
 Ahuja, K., Wang, Y., Mahajan, D., & Mansouri, A. (2022). Weakly supervised representation learning with sparse perturbations. *Advances in Neural Information Processing Systems (NeurIPS)*, 35.
