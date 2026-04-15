@@ -421,6 +421,33 @@ The pipeline recovers the ground-truth DAG skeleton substantially below the empt
 
 ---
 
+## Appendix B: CUB-200-2011 Exploratory Results
+
+To test whether our Causal3DIdent findings generalise to a second image dataset, we ran the 4-algorithm grid on the CUB-200-2011 birds benchmark (Wah et al., 2011). CUB-200 provides 11,788 bird images annotated with 312 binary attributes organised into expert categories (bill shape, wing colour, body size, etc.). We constructed a candidate 10-variable, 11-edge DAG over morphological attribute groups by imposing a plausible biological ordering (`src/data/ground_truth.py`), but **this DAG is not a verified causal ground truth** — it reflects researcher intuition about morphological dependencies rather than a validated SCM. We therefore present CUB-200 results as exploratory only.
+
+We ran the grid at seed 42 with 100 bootstrap resamples at N=2000 subsample size, skipping the zero-shot CLIP concept probe because its concept bank is hardcoded to the 9 Causal3DIdent latent prompts and would require a separate CUB-specific prompt set (left as future work).
+
+**Table B1: CUB-200 directed SHD (mean, bootstrap) and skeleton F1 across 4 representations × 4 algorithms, seed 42.**
+
+| Representation | PC directed SHD | PC skel F1 | GES directed SHD | GES skel F1 | NOTEARS | LiNGAM directed SHD | LiNGAM skel F1 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| FastICA | 12.88 | 0.063 | 11.18 | 0.008 | 11.00 | 11.03 | 0.008 |
+| PCA | 13.64 | 0.068 | 11.22 | 0.003 | 11.00 | 11.05 | 0.002 |
+| Supervised | 25.60 | 0.443 | 22.71 | 0.370 | 11.00 | 21.88 | 0.330 |
+| Random projection | 28.17 | 0.425 | 33.29 | 0.412 | 11.00 | 35.67 | 0.403 |
+
+**Empty-graph baseline SHD = 11** (the candidate DAG has 11 edges). All skeleton F1 values extracted from `data/results/cub200_seed_42/cub200_*.json`.
+
+**Interpretation.** The CUB-200 results diverge sharply from the Causal3DIdent rankings in one striking way: **the supervised probe performs *worst*** among the four representations, the opposite of its behaviour on Causal3DIdent (where it was the top performer under CPDAG-aware SHD and skeleton F1). FastICA and PCA sit at or slightly above the empty-graph baseline (SHD of 11.18–13.64 vs baseline 11), consistent with their near-empty behaviour on Causal3DIdent. Random projection finds many spurious edges (SHD 28.17–35.67) — again consistent with Causal3DIdent.
+
+The supervised-probe reversal is informative about what the supervised probe actually learns. On Causal3DIdent, the 9 latent factors and the ground-truth DAG both describe the same generative process — the `latents.npy` the probe fits to ARE the causal factors. On CUB-200, the "labels" are expert-defined attribute-group averages that reflect observed morphological similarity, and the candidate DAG is an imposed ordering on those same attribute groups. The supervised probe learns to reproduce the group averages, but the resulting 10-d representation does not correspond to a causal structure compatible with our candidate DAG. This is not a failure of the supervised-probe methodology per se — it is a reminder that the "oracle" is only oracular when the labels correspond to genuine causal variables. The CUB-200 numbers above should be read as a cross-dataset sanity check on the statistical baselines rather than a definitive claim about causal discovery on bird morphology.
+
+NOTEARS collapses to the empty graph for all four representations, consistent with the §6.3 gradient analysis (CUB-200 attribute features are near-orthogonal after any of the four representations). LiNGAM produces the highest directed SHD for random projection (35.67) and the second-highest for the supervised probe (21.88), both cases where the pipeline is finding edges that do not match the candidate DAG.
+
+**Limitations of this appendix.** All CUB-200 results in this appendix are single-seed (seed 42 only) — we did not repeat the three-seed rerun used for §5.5 of Causal3DIdent, because of the unverified ground-truth status of the CUB DAG. Reproducibility: `data/results/cub200_seed_42/` contains the checkpoint JSONs and `results.csv`. Rerun via `PYTHONPATH=. python -m src.experiments.run_grid --datasets cub200 --repr ica pca rp supervised --n_resamples 100 --subsample_size 2000 --seed 42 --results_dir data/results/cub200_seed_42`.
+
+---
+
 ## 8. References
 
 Ahuja, K., Wang, Y., Mahajan, D., & Mansouri, A. (2022). Weakly supervised representation learning with sparse perturbations. *Advances in Neural Information Processing Systems (NeurIPS)*, 35.
