@@ -1,4 +1,4 @@
-"""Experiment grid runner: 6 repr x 4 algo x 2 datasets = 48 cells.
+"""Experiment grid runner: 6 repr x 5 algo x 2 datasets = 60 cells.
 
 Each cell runs bootstrap_metrics() and checkpoints the result to disk as
 {dataset}_{repr}_{algo}.json so interrupted runs can be resumed.
@@ -9,7 +9,7 @@ import numpy as np
 from pathlib import Path
 
 REPR_NAMES = ["pcbm", "pcbm_cav", "supervised", "ica", "pca", "rp"]
-ALGO_NAMES = ["pc", "ges", "notears", "lingam"]
+ALGO_NAMES = ["pc", "pc_kci", "ges", "notears", "lingam"]
 
 # ---------------------------------------------------------------------------
 # Private helpers
@@ -41,6 +41,7 @@ def _build_wrapper(algo_name):
     from src.discovery import PCWrapper, GESWrapper, NOTEARSWrapper, LiNGAMWrapper
     _ALGO_MAP = {
         "pc":      lambda: PCWrapper(alpha=0.05),
+        "pc_kci":  lambda: PCWrapper(alpha=0.05, indep_test="kci"),
         "ges":     lambda: GESWrapper(),
         "notears": lambda: NOTEARSWrapper(lambda1=0.1, threshold=0.05),
         "lingam":  lambda: LiNGAMWrapper(),
