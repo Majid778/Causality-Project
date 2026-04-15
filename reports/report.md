@@ -152,7 +152,7 @@ The instantaneous causal graph has 10 edges: bg\_hue is the root cause, driving 
 
 ### 3.1 Benchmark Design
 
-We construct a 5 × 3 experiment grid over representations (PCBM, supervised, ICA, PCA, RP) and algorithms (PC, GES, NOTEARS) on iCITRIS Causal3DIdent, yielding 15 cells. Each cell runs `bootstrap_metrics(Z, wrapper.run, gt_adj, n_resamples=100, subsample_size=2000)`, which: (1) draws 100 bootstrap subsamples of size N=2000 from the full train set; (2) fits the representation on each subsample; (3) runs the discovery algorithm; (4) computes SHD against the ground-truth adjacency. We report mean SHD ± std and 95% bootstrap percentile intervals.
+We construct a 5 × 3 experiment grid over representations (zero-shot CLIP concept probe, supervised linear probe, FastICA, PCA, random projection) and algorithms (PC, GES, NOTEARS) on iCITRIS Causal3DIdent, yielding 15 cells. For each cell we (1) fit the representation once on the full training embedding matrix X ∈ ℝ^(N×1024) to obtain Z ∈ ℝ^(N×9); (2) draw 100 bootstrap subsamples of size 2000 from the rows of Z; (3) run the discovery algorithm on each subsample; (4) compute SHD against the ground-truth adjacency. This design isolates bootstrap variance of the *discovery step* only — representation variance is quantified separately via multi-seed runs (Section 4.5). We report mean SHD ± std and 95% bootstrap percentile intervals.
 
 Edge stability — the fraction of resamples in which each directed edge appears — provides a complementary view of structural reliability beyond the scalar SHD.
 
