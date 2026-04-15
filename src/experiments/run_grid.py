@@ -32,10 +32,11 @@ def load_causal3dident_data(data_dir="data", split="train"):
         split: "train" or "test".
 
     Returns:
-        Tuple of (embeddings, labels, gt_adj) where
+        Tuple of (embeddings, labels, gt_adj, latents_all) where
         - embeddings: (N, 1024) float32 CLIP embeddings
         - labels: (N, 9) float32 latent values (LATENT_COLS selected)
         - gt_adj: (9, 9) int binary adjacency matrix
+        - latents_all: (N, 10) float32 raw latents (all 10 cols, for ICC)
     """
     data_dir = Path(data_dir)
     emb_path = data_dir / "embeddings" / f"causal3dident_{split}.npy"
@@ -62,7 +63,7 @@ def load_causal3dident_data(data_dir="data", split="train"):
     from src.data.ground_truth import get_causal3dident_ground_truth
     gt_adj, _ = get_causal3dident_ground_truth()
 
-    return embeddings, labels, gt_adj
+    return embeddings, labels, gt_adj, latents_all
 
 
 def load_cub200_data(data_dir="data"):
@@ -74,10 +75,11 @@ def load_cub200_data(data_dir="data"):
         data_dir: Project data directory (contains CUB_2011_DATA/ subdir).
 
     Returns:
-        Tuple of (embeddings, labels, gt_adj) where
+        Tuple of (embeddings, labels, gt_adj, None) where
         - embeddings: (N, 1024) float32 CLIP embeddings
         - labels: (N, 10) float32 expert attribute group scores
         - gt_adj: (10, 10) int binary adjacency matrix
+        - None: raw_latents placeholder (CUB-200 has no Causal3DIdent latents)
     """
     data_dir = Path(data_dir)
     emb_path = data_dir / "embeddings" / "cub200.npy"
@@ -108,7 +110,7 @@ def load_cub200_data(data_dir="data"):
     from src.data.ground_truth import get_cub200_ground_truth
     gt_adj, _ = get_cub200_ground_truth()
 
-    return embeddings, labels, gt_adj
+    return embeddings, labels, gt_adj, None
 
 
 def main():
@@ -155,9 +157,9 @@ def main():
     for dataset_name in args.datasets:
         print(f"\n=== {dataset_name} ===")
         if dataset_name == "causal3dident":
-            X, labels, gt_adj = load_causal3dident_data(split=args.split)
+            X, labels, gt_adj, raw_latents = load_causal3dident_data(split=args.split)
         else:
-            X, labels, gt_adj = load_cub200_data()
+            X, labels, gt_adj, raw_latents = load_cub200_data()
 
         print(f"  X: {X.shape}  gt_adj edges: {int(gt_adj.sum())}")
 
@@ -172,6 +174,7 @@ def main():
             gt_adj,
             results_dir=args.results_dir,
             labels=labels,
+            raw_latents=raw_latents,
             dataset=dataset_name,
             n_resamples=args.n_resamples,
             subsample_size=args.subsample_size,

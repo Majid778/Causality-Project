@@ -57,6 +57,7 @@ def run_cell(
     X,
     gt_adj,
     labels=None,
+    raw_latents=None,
     dataset="unknown",
     n_resamples=500,
     subsample_size=None,
@@ -71,6 +72,8 @@ def run_cell(
         X: (N, D) float64 input array (raw embeddings or latents).
         gt_adj: (d, d) int binary ground-truth adjacency matrix.
         labels: (N, d) float array required for supervised representation.
+        raw_latents: (N, 10) raw Causal3DIdent latents for ICC computation
+            (PCBM only). concept_latent_correlations excludes col 5 internally.
         dataset: Dataset name for bookkeeping.
         n_resamples: Number of bootstrap resamples.
         subsample_size: Default subsample size per resample (default: N).
@@ -117,16 +120,25 @@ def run_cell(
         random_state=random_state,
     )
 
-    # 5. ICC (PCBM only — requires concept_latent_correlations)
+    # 5. ICC (PCBM only — requires raw CLIP embeddings X and raw 10-col latents)
     icc_val = float("nan")
-    if repr_name == "pcbm" and labels is not None:
-        try:
-            cq = repr_obj.concept_latent_correlations(Z, labels)
-            # Use edge_stability >= 0.5 as a stable-edge mask
+    if repr_name == "pcbm":
+        # concept_latent_correlations expects:
+        #   embeddings: (N, 1024) raw CLIP embeddings     → pass X
+        #   latents_npy: (N, 10) raw Causal3DIdent latents → pass raw_latents
+        # Fall back to `labels` only if raw_latents is absent AND labels has 10 cols.
+        latents_for_icc = raw_latents
+        if latents_for_icc is None and labels is not None and labels.shape[1] == 10:
+            latents_for_icc = labels
+        if latents_for_icc is not None:
+            cq_dict = repr_obj.concept_latent_correlations(X, latents_for_icc)
+            # Convert dict → array of |Spearman r| in concept_names_ order
+            cq_arr = np.array(
+                [abs(cq_dict[name]) for name in repr_obj.concept_names_],
+                dtype=float,
+            )
             stable_adj = (result["edge_stability"] >= 0.5).astype(int)
-            icc_val = icc_fn(stable_adj, cq)
-        except Exception:
-            icc_val = float("nan")
+            icc_val = icc_fn(stable_adj, cq_arr)
 
     return {
         "dataset":        dataset,
@@ -155,6 +167,7 @@ def run_all_cells(
     gt_adj,
     results_dir,
     labels=None,
+    raw_latents=None,
     dataset="unknown",
     n_resamples=500,
     subsample_size=None,
@@ -173,6 +186,8 @@ def run_all_cells(
         gt_adj: (d, d) ground-truth adjacency matrix.
         results_dir: Directory for checkpoint JSON files.
         labels: Optional (N, d) labels for supervised repr.
+        raw_latents: Optional (N, 10) raw Causal3DIdent latents passed to ICC
+            computation for PCBM cells. Pass None for CUB-200.
         dataset: Dataset name used in checkpoint filenames.
         n_resamples: Bootstrap resamples per cell.
         subsample_size: Default resample size (default: N).
@@ -211,6 +226,7 @@ def run_all_cells(
                     X,
                     gt_adj,
                     labels=labels,
+                    raw_latents=raw_latents,
                     dataset=dataset,
                     n_resamples=n_resamples,
                     subsample_size=subsample_size,
