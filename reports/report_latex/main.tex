@@ -38,10 +38,11 @@ We present a reproducible benchmark evaluating whether semantically grounded
 representations---specifically CLIP-derived concept scores via a zero-shot concept
 probe (a simplified variant of Post-hoc Concept Bottleneck Models,
 \citealt{yuksekgonul2022pcbm})---improve causal graph recovery over statistical
-baselines (PCA, FastICA) and a supervised oracle. Five representation methods are
+baselines (PCA, FastICA) and a supervised oracle. Six representation methods are
 applied to the iCITRIS Causal3DIdent dataset (250k images, 9 latent variables,
-10-edge ground-truth DAG) and evaluated across three causal discovery algorithms
-(PC, GES, NOTEARS) using Structural Hamming Distance (SHD) with 100 bootstrap
+10-edge ground-truth DAG) and evaluated across four causal discovery algorithms
+(PC, GES, NOTEARS, LiNGAM), with a fifth nonparametric variant (PC-KCI) in a
+sensitivity analysis, using Structural Hamming Distance (SHD) with 100 bootstrap
 resamples. Our main finding is that the concept pre-processing hypothesis is
 \textbf{partially supported}: under the naive directed-SHD metric, FastICA+PC
 achieves the lowest SHD ($11.6 \pm 1.5$), while the zero-shot concept probe + PC
@@ -95,17 +96,20 @@ components.
 
 We test this hypothesis empirically using the iCITRIS variant of Causal3DIdent
 \citep{lippe2022citris}, a controlled benchmark with a known 10-edge ground-truth
-DAG over 9 continuous latent variables rendered as 250k images. We evaluate five
-representation pipelines---zero-shot CLIP concept probe, supervised linear probe
-(oracle ceiling), FastICA, PCA, and random projection (null control)---against three
-discovery algorithms---PC (Fisher-z), GES (BIC), and NOTEARS---measuring SHD against
+DAG over 9 continuous latent variables rendered as 250k images. We evaluate six
+representation pipelines---zero-shot CLIP concept probe, CAV-based PCBM (partially
+supervised control), supervised linear probe (oracle ceiling), FastICA, PCA, and
+random projection (null control)---against four discovery algorithms---PC
+(Fisher-z), GES (BIC), NOTEARS, and LiNGAM---measuring SHD against
 the known ground truth with bootstrap confidence intervals.
 
 Our contributions are: (1) a fully reproducible benchmark pipeline connecting CLIP
 embedding extraction through representation learning to causal discovery evaluation;
-(2) a systematic comparison across 15 representation-algorithm combinations; (3) an
-honest negative result challenging the concept pre-processing hypothesis; and (4)
-empirical documentation of algorithm sensitivity to subsample size.
+(2) a systematic comparison across a $6 \times 4$ representation-algorithm grid
+(24 cells, with one cell skipped for compute; see Section~\ref{sec:results:main});
+(3) an honest split finding on the concept pre-processing hypothesis; and (4)
+empirical documentation of algorithm sensitivity to subsample size and representation
+choice.
 
 The remainder of this paper is structured as follows. Section~\ref{sec:background}
 provides background on causal discovery and representations. Section~\ref{sec:related}
@@ -122,7 +126,7 @@ findings and limitations. Section~\ref{sec:conclusion} concludes.
 \label{sec:background:algorithms}
 
 Causal structure recovery seeks a directed acyclic graph $G$ such that the joint
-distribution $P(X)$ is Markov and faithful with respect to $G$. We evaluate three
+distribution $P(X)$ is Markov and faithful with respect to $G$. We evaluate four
 algorithm families that each approach the problem from a fundamentally different
 angle.
 
@@ -228,7 +232,7 @@ case)---this is the baseline every algorithm must beat.
 \label{sec:background:representations}
 % -----------------------------------------------------------------------
 
-All five pipelines share a uniform
+All six pipelines share a uniform
 \texttt{fit(embeddings, labels=None) $\to$ transform(embeddings) $\to$ (N, 9)}
 interface, enabling drop-in substitution in the benchmark grid. Each takes the
 1024-dimensional CLIP RN50 embedding of an image and produces a 9-dimensional
@@ -265,8 +269,24 @@ causal discovery.
 \paragraph{Important implication.}
 Our negative result below concerns this specific zero-shot pipeline, not the
 CAV-trained PCBM of the original paper. We explicitly scope the rejection of the
-concept pre-processing hypothesis to the zero-shot variant and flag CAV-based PCBM
-as future work in Section~\ref{sec:conclusion}.
+concept pre-processing hypothesis to the zero-shot variant; the CAV-trained PCBM is
+evaluated in Section~\ref{sec:results:seeds} and Section~\ref{sec:disc:hypothesis}.
+
+\paragraph{CAV-PCBM is a partially supervised control.}
+The CAV-PCBM variant included in our benchmark constructs its concept labels by
+median-splitting the benchmark's own ground-truth latent values: for each of the 9
+Causal3DIdent latents, images in the upper half of the latent's marginal distribution
+are labeled concept-positive, and images in the lower half are labeled
+concept-negative. These binary labels are used to train per-concept linear SVMs in
+CLIP embedding space, whose normal vectors become the Concept Activation Vectors
+(CAVs). This makes CAV-PCBM a \emph{partially supervised} control---it uses the same
+ground-truth latent labels as the supervised probe, but in a weaker way (binary
+median-split classification targets vs.\ continuous regression targets). Its improved
+performance over the zero-shot probe should be interpreted with this caveat: the
+improvement may partly reflect access to ground-truth labels rather than the
+superiority of the CAV concept-extraction method per se. Additionally, CAV-PCBM
+subsamples 10,000 images (from 252k) for SVM training to control compute cost; the
+concept directions converge well below the full sample size.
 
 \paragraph{How it works.}
 \begin{enumerate}
@@ -474,7 +494,7 @@ and random projection, leaving NOTEARS no exploitable covariance structure.
 
 \citet{lorch2022amortized} survey the broader landscape of causal discovery and note
 the lack of benchmarks that systematically vary the \emph{representation} rather
-than the \emph{algorithm}. Our $5 \times 3$ grid is, to our knowledge, the first
+than the \emph{algorithm}. Our $6 \times 4$ grid is, to our knowledge, the first
 systematic evaluation of this axis on an image-derived benchmark.
 
 Theoretical foundations underpinning our evaluation include \citet{spirtes2000causation}
@@ -489,8 +509,9 @@ linear-Gaussian iCITRIS SCM.
 
 Unlike prior causal representation learning work that proposes new representation
 learners tailored for causal structure, we take the complementary angle: we
-\emph{fix} the causal discovery algorithm family (classical PC, GES, NOTEARS) and
-ask which of five off-the-shelf representations best supports downstream discovery.
+\emph{fix} the causal discovery algorithm family (classical PC, GES, NOTEARS,
+LiNGAM) and ask which of six off-the-shelf representations best supports downstream
+discovery.
 Unlike prior work on concept bottlenecks that evaluates them for classification, we
 evaluate them (in a zero-shot variant) for causal structure recovery. Our negative
 result contributes an empirical data point to the literature on when semantic
@@ -505,10 +526,12 @@ discovery pipelines on approximately linear-Gaussian image-derived latents.
 \subsection{Benchmark Design}
 \label{sec:methods:design}
 
-We construct a $5 \times 3$ experiment grid over representations (zero-shot CLIP
-concept probe, supervised linear probe, FastICA, PCA, random projection) and
-algorithms (PC, GES, NOTEARS) on iCITRIS Causal3DIdent, yielding 15 cells. For
-each cell we (1) fit the representation once on the full training embedding matrix
+We construct a $6 \times 4$ experiment grid over representations (zero-shot CLIP
+concept probe, CAV-based PCBM, supervised linear probe, FastICA, PCA, random
+projection) and algorithms (PC, GES, NOTEARS, LiNGAM) on iCITRIS Causal3DIdent,
+yielding up to 24 cells (one cell---CAV-PCBM $+$ GES---was skipped due to compute
+constraints; see Section~\ref{sec:results:main}). For each cell we (1) fit the
+representation once on the full training embedding matrix
 $X \in \mathbb{R}^{N \times 1024}$ to obtain $Z \in \mathbb{R}^{N \times 9}$;
 (2) draw 100 bootstrap subsamples of size 2000 from the rows of $Z$; (3) run the
 discovery algorithm on each subsample; (4) compute SHD against the ground-truth
@@ -531,8 +554,9 @@ runs use the cached embeddings, keeping GPU usage confined to the extraction ste
 
 Latent values from \texttt{latents.npy} select columns
 \texttt{LATENT\_COLS = [0,1,2,3,4,6,7,8,9]} (excluding column 5,
-\texttt{rot\_gamma}). These are used only by the supervised probe during fitting;
-all other representations are unsupervised.
+\texttt{rot\_gamma}). These are used by the supervised probe during fitting and
+by CAV-PCBM to construct binary concept labels (median-split); all other
+representations are unsupervised.
 
 \subsection{Algorithm Hyperparameters}
 \label{sec:methods:hyperparams}
@@ -566,12 +590,12 @@ all other representations are unsupervised.
 \subsection{Main SHD Comparison}
 \label{sec:results:main}
 
-Table~\ref{tab:main} presents the full $5 \times 3$ results grid.
+Table~\ref{tab:main} presents the main results grid.
 Figure~\ref{fig:shd_heatmap} shows the corresponding SHD heatmap.
 
 \begin{table}[t]
 \centering
-\caption{SHD (mean $\pm$ std) and edge metrics across all 15 cells.
+\caption{SHD (mean $\pm$ std) and edge metrics across the main grid cells.
   \textbf{Bold} $=$ best per algorithm column. Empty graph baseline $=$ SHD 10.0.
   ICC (Irrelevant Concept Contribution) is the fraction of stable discovered edges
   whose endpoints include a concept with $|\text{Spearman}~r| < 0.10$ against its
@@ -598,14 +622,15 @@ Zero-shot probe$+$PC [18.0, 25.5],
 RP$+$PC [22.0, 30.5]. All NOTEARS CIs: [10.0, 10.0].}
 \noindent\textit{Seed 42 canonical run ($n\_resamples=100$, $N=2000$).}
 
-\noindent\textit{$^*$GES for CAV-PCBM was skipped due to prohibitive compute cost
-($>$8 hours per seed without completion; BIC forward/backward search on
-non-orthogonal 9-d representations is combinatorially expensive at 100 bootstrap resamples).}
+\noindent\textit{$^*$GES for CAV-PCBM was skipped because it did not complete
+within our compute budget (GES forward/backward search on non-orthogonal 9-d
+representations is combinatorially expensive at 100 bootstrap resamples---it ran for
+several hours without converging).}
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.75\linewidth]{figures/shd_heatmap_causal3dident}
-\caption{SHD heatmap across all 15 cells. Darker red indicates higher (worse) SHD.
+\caption{SHD heatmap across the main grid cells. Darker red indicates higher (worse) SHD.
   The NOTEARS column is uniform (all zero graphs). The PC column shows clear
   differentiation: ICA and PCA achieve the lowest SHD; zero-shot probe and RP are
   substantially worse.}
@@ -629,7 +654,7 @@ produce richer score landscapes that GES exploits, but these edges are mostly
 spurious.
 
 \textbf{NOTEARS} returns the empty graph (SHD$=10.0$, precision$=0$, recall$=0$)
-for all five representations without exception. With subsample size $N=2000$ and the
+for all six representations without exception. With subsample size $N=2000$ and the
 hyperparameters specified in Section~\ref{sec:methods:hyperparams}
 ($\lambda_1=0.1$, threshold$=0.05$, \texttt{max\_iter}$=100$), the estimated weight
 magnitudes $|W[i,j]|$ fall below the 0.05 threshold for every candidate edge, so
@@ -698,7 +723,7 @@ is consistently found across the majority of resamples.
 \subsection{Robustness Across Seeds}
 \label{sec:results:seeds}
 
-To verify that our findings are not seed-specific, we rerun the full $5 \times 3$
+To verify that our findings are not seed-specific, we rerun the full $6 \times 4$
 grid with three distinct base seeds (42, 123, 7). Each seed controls the FastICA
 initialization, PCA randomized SVD tiebreaking, random-projection direction draw,
 and the bootstrap resampler.
@@ -761,11 +786,13 @@ Supervised$+$LiNGAM achieves skeleton F1 of 0.540---essentially tied with
 Supervised$+$PC at 0.539---and CPDAG-aware SHD of 12.03 (vs.\ 11.40 for PC). But
 Supervised$+$GES remains the overall winner at CPDAG-aware SHD $= 9.06$ and
 skeleton F1 $= 0.562$. The zero-shot concept probe and random projection with
-LiNGAM produce the highest directed SHD values in the entire grid (31.87 and
-28.43) because they incur many false-positive directed edges.
+LiNGAM produce the highest directed SHD values among the LiNGAM cells (31.87 and
+28.43) because they incur many false-positive directed edges. (Note: zero-shot+GES
+and RP+GES have higher absolute SHD values of 33.95 and 28.86 respectively, so
+LiNGAM's peak values are not the worst in the overall grid.)
 
 The across-seed std in Table~\ref{tab:directed_shd} is $\leq 0.26$ SHD units for
-every PC and GES cell except random projection, indicating the $5 \times 3$ ranking
+every PC and GES cell except random projection, indicating the main grid ranking
 reported in Table~\ref{tab:main} is stable to seed choice. The one exception is
 random projection, whose across-seed std ($1.21$--$1.98$) reflects that the
 randomness is genuinely in the representation construction (the random orthonormal
@@ -774,13 +801,15 @@ basis is drawn fresh each seed) rather than in the bootstrap.
 \textbf{The CPDAG-aware metrics in Table~\ref{tab:cpdag_shd} sharpen the headline
 finding substantially.} Under the corrected metric, supervised$+$GES achieves
 CPDAG-aware SHD of 9.06---\emph{below} the empty-graph baseline of 10---and
-skeleton F1 of 0.562. Supervised$+$PC achieves skeleton F1 of 0.539. These are the
-only two cells in the entire grid where the discovered graph is demonstrably closer
-to the ground-truth DAG than no graph at all on both metrics simultaneously.
+skeleton F1 of 0.562. Supervised$+$PC achieves skeleton F1 of 0.539 but CPDAG SHD
+of 11.40, which is above the empty-graph baseline of 10. Supervised$+$GES is
+therefore the only cell in the grid that beats the empty-graph baseline on both
+CPDAG SHD and skeleton F1 simultaneously.
 
-The zero-shot concept probe is the second-best performer on both orientation F1
-(0.212) and skeleton F1 (0.408)---essentially tied with the supervised oracle on
-orientation F1 (0.203). The previously reported ``PC dir.\ F1'' column used the
+On orientation F1, the zero-shot concept probe ($0.212$) is essentially tied with
+the supervised oracle ($0.203$) and CAV-PCBM ($0.205$), making it roughly second or
+third depending on seed. On skeleton F1 ($0.408$), zero-shot is third behind the
+supervised oracle ($0.539$) and CAV-PCBM ($0.497$). The previously reported ``PC dir.\ F1'' column used the
 naive edge F1 that includes undirected CPDAG edges as bidirectional, inflating those
 values; the true orientation F1 is lower (see ``PC orient.\ F1'' column in
 Table~\ref{tab:cpdag_shd}). This nuances our earlier claim that the concept
@@ -802,7 +831,7 @@ and~\ref{sec:disc:supervised} accordingly.
 \label{sec:discussion}
 % -----------------------------------------------------------------------
 
-\subsection{The Concept Pre-processing Hypothesis Is Not Supported}
+\subsection{The Concept Pre-processing Hypothesis: A Split Finding}
 \label{sec:disc:hypothesis}
 
 Our central finding is that zero-shot CLIP concept probe scores do not improve
@@ -862,9 +891,11 @@ reaching $|r| \geq 0.30$; seven of nine variables have $|r| < 0.10$, and
 \texttt{x\_pos} is essentially uncorrelated ($|r|=0.001$). This directly supports
 the misalignment explanation: the zero-shot text-embedding approach captures
 surface-level semantic gist but does not faithfully encode the continuous axes of
-variation that iCITRIS's 3D renderer actually uses. A CAV-trained PCBM (deferred to
-future work) would replace these text directions with SVM-learned concept vectors
-and is the natural stronger test of the concept pre-processing hypothesis.
+variation that iCITRIS's 3D renderer actually uses. The CAV-trained PCBM evaluated in
+Section~\ref{sec:results:seeds} and Section~\ref{sec:disc:hypothesis} replaces these
+text directions with SVM-learned concept vectors and provides a stronger test of the
+concept pre-processing hypothesis, albeit as a partially supervised control
+(Section~\ref{sec:background:representations}).
 
 \paragraph{Statistical sufficiency of independence.}
 The iCITRIS Causal3DIdent SCM is approximately linear-Gaussian over its latent
@@ -884,13 +915,15 @@ Under those metrics, the zero-shot concept probe achieves orientation F1 of
 $0.212$---essentially tied with the supervised oracle's $0.203$---and skeleton F1 of
 $0.408$, roughly seven times higher than FastICA's $0.061$. The zero-shot probe
 \emph{is} finding ground-truth structure; it simply makes enough orientation errors
-and false positives to score worse under naive directed SHD. A more careful
-characterisation is: on this dataset, the zero-shot concept probe is \emph{closer to
-a supervised oracle} than to a statistical baseline on measures of real edge
-recovery, but is still outperformed by the oracle under the CPDAG-aware SHD metric.
-The concept pre-processing hypothesis is therefore \emph{partially
-supported}---enough that the simple rejection framed in our abstract should be
-softened.
+and false positives to score worse under naive directed SHD. A more careful, metric-specific characterisation is required. The zero-shot probe
+achieves orientation F1 ($0.212$) essentially tied with the supervised oracle
+($0.203$)---so on edge-orientation quality it is oracle-like. However, its CPDAG SHD
+($17.08$) and skeleton F1 ($0.408$) are closer to random projection ($20.69$,
+$0.390$) than to the supervised oracle ($11.40$, $0.539$). The concept pre-processing
+hypothesis is therefore supported on edge-orientation quality but not on skeleton
+recovery for the zero-shot variant. The concept pre-processing hypothesis is
+\emph{partially supported} overall---enough that the simple rejection framed in the
+initial abstract should be softened to a split finding.
 
 \paragraph{CAV-trained PCBM strengthens the partial support.}
 The real CAV-based PCBM \citep{yuksekgonul2022pcbm}, which trains per-concept linear
@@ -899,16 +932,18 @@ space, achieves CPDAG-aware SHD of 12.38 and skeleton F1 of 0.497 under PC---sub
 better than the zero-shot concept probe's 17.08 and 0.408, and approaching the
 supervised oracle's 11.40 and 0.539. Under LiNGAM, CAV-PCBM achieves the lowest
 CPDAG-aware SHD of any concept-based cell (11.62, skeleton F1 0.450). These results
-provide the clearest evidence in our benchmark that semantically grounded concept
-directions---when properly learned from labeled image sets rather than extracted from
-text embeddings---\emph{do} improve causal structure recovery over purely statistical
-baselines. The concept pre-processing hypothesis is supported by the CAV-trained
-variant, even though it was not supported by the zero-shot variant alone. This
-distinction underscores the importance of concept bank quality: the zero-shot text
-embeddings (median $|r|=0.063$ with ground-truth latents, Table~\ref{tab:alignment})
-carry insufficient information for causal recovery, while SVM-learned CAVs trained on
-the same embedding space achieve meaningfully higher alignment and downstream
-discovery quality.
+provide the strongest evidence in our benchmark---among methods that do not use
+continuous ground-truth labels directly---that semantically grounded concept directions
+improve causal structure recovery over purely statistical baselines when properly
+learned from labeled image sets rather than extracted from text embeddings. The caveat
+from Section~\ref{sec:background:representations} applies: CAV-PCBM is a partially
+supervised control (it uses median-split ground-truth labels for SVM training), so
+its advantage over the zero-shot probe may partly reflect label access rather than
+the CAV method itself. This distinction underscores the importance of concept bank
+quality: the zero-shot text embeddings (median $|r|=0.063$ with ground-truth latents,
+Table~\ref{tab:alignment}) carry insufficient information for causal recovery, while
+SVM-learned CAVs trained on the same embedding space achieve meaningfully higher
+alignment and downstream discovery quality.
 
 \subsection{Why ICA and PCA Perform Similarly}
 \label{sec:disc:ica_pca}
@@ -925,10 +960,10 @@ bottleneck is the discovery algorithm and sample size, not the representation.
 \subsection{Why NOTEARS Returns Empty Graphs}
 \label{sec:disc:notears}
 
-NOTEARS returns the empty graph for all five representations
+NOTEARS returns the empty graph for all six representations
 (SHD$=10.0$, precision$=$recall$=0$). We reasoned about this from first principles
 rather than hyperparameter tuning---the gradient analysis below shows that no
-threshold or $\lambda_1$ reduction would recover edges for four of five
+threshold or $\lambda_1$ reduction would recover edges for four of the six
 representations. The root cause is structural, not a hyperparameter issue.
 
 NOTEARS minimises the objective $\frac{1}{2n}\|X - XW\|_F^2 + \lambda_1\|W\|_1$
@@ -966,7 +1001,7 @@ This remains future work.
 In summary, NOTEARS's failure is representation-specific: orthogonal representations
 are fundamentally incompatible with the linear-SEM assumption that NOTEARS requires;
 the zero-shot probe scale issue can be patched but yields poor precision. None of
-the five representations produces a non-empty NOTEARS graph at our hyperparameter
+the six representations produces a non-empty NOTEARS graph at our hyperparameter
 setting---the supervised probe included.
 
 \subsection{GES Behaviour}
@@ -1014,7 +1049,7 @@ Under the CPDAG-aware SHD metric (Section~\ref{sec:results:seeds},
 Table~\ref{tab:cpdag_shd}) the supervised oracle's performance is sharper than
 Table~\ref{tab:main}'s naive SHD suggests: supervised$+$GES achieves CPDAG-aware
 SHD of $9.06$---\emph{below} the empty-graph baseline of 10---and skeleton F1 of
-$0.562$, the highest of any cell in the entire $5 \times 3$ grid.
+$0.562$, the highest of any cell in the entire grid.
 Supervised$+$PC achieves CPDAG-aware SHD of $11.40$ and skeleton F1 of $0.539$.
 Both cells are the only ones in the grid where the discovered graph demonstrably
 beats an empty graph on both directed and skeleton metrics simultaneously. This
@@ -1065,8 +1100,10 @@ near-empty graph is \emph{cheaper} under a skeleton-blind metric. The concept
 pre-processing hypothesis is not refuted by Figure~\ref{fig:sweep}---it is
 unresolved, because the zero-shot probe is clearly finding edges that relate to the
 ground-truth skeleton (F1 $\approx 0.4$) but cannot orient them correctly under PC
-at $N=2000$ or $N=50{,}000$. We flag CAV-based PCBM and nonlinear discovery methods
-as the natural next experiments, both beyond this paper's scope.
+at $N=2000$ or $N=50{,}000$. We flag nonlinear discovery methods and unambiguously
+unsupervised concept-bank construction as the natural next experiments beyond this
+paper's scope. CAV-PCBM is evaluated in Section~\ref{sec:results:seeds} as a
+partially supervised control.
 
 \begin{figure}[t]
 \centering
@@ -1087,10 +1124,12 @@ the rendered latent factors. A more rigorous evaluation would validate concept
 quality via concept activation vector analysis (as in the original PCBM method)
 before running discovery.
 
-\paragraph{Single dataset.}
-All results are on iCITRIS Causal3DIdent. Generalization to other SCMs (particularly
-non-linear, non-Gaussian) is unknown. The CUB-200 analysis planned for this
-benchmark was deferred due to the absence of a verified ground-truth DAG.
+\paragraph{Single verified ground truth.}
+All main results are on iCITRIS Causal3DIdent, which has a verified 10-edge
+ground-truth DAG. Appendix~\ref{app:cub200} presents exploratory CUB-200-2011
+results, but the CUB DAG is researcher-imposed rather than verified, limiting
+interpretation. Generalization to other SCMs (particularly non-linear, non-Gaussian)
+remains unknown.
 
 % -----------------------------------------------------------------------
 \subsection{Sensitivity to Independence Test: KCI vs Fisher-z}
@@ -1103,7 +1142,7 @@ an approximate unit sphere), and FastICA components are explicitly constructed t
 maximise non-Gaussianity. To test whether this assumption violation materially
 affects our findings, we reran PC with the Kernel Conditional Independence test
 (KCI; \citep{zhang2011kci}), a nonparametric alternative that does not assume
-Gaussianity. Due to KCI's substantially higher computational cost (${\sim}50\times$
+Gaussianity. Due to KCI's substantially higher computational cost (roughly an order of magnitude
 slower than Fisher-z per CI test), we ran at reduced scale: $N{=}200$ subsamples
 with 10 bootstrap resamples per cell, seed 42 only.
 
@@ -1170,22 +1209,24 @@ appropriate independence test.
 \label{sec:conclusion}
 % -----------------------------------------------------------------------
 
-We presented a systematic benchmark evaluating five representation pipelines and
-three causal discovery algorithms on iCITRIS Causal3DIdent, using SHD against a
+We presented a systematic benchmark evaluating six representation pipelines and
+four causal discovery algorithms on iCITRIS Causal3DIdent, using SHD against a
 known 10-edge ground-truth DAG as the primary metric, complemented by a
 CPDAG-aware SHD variant and skeleton F1 (\S\ref{sec:results:seeds},
 \S\ref{sec:disc:notears}, Appendix~\ref{app:sanity}). Our main finding is nuanced: under
 naive directed SHD the concept pre-processing hypothesis appears rejected ---
 FastICA+PC achieves the lowest SHD --- but under the CPDAG-aware metrics the
-rejection softens substantially. The zero-shot concept probe achieves skeleton
-F1 $= 0.41$ and orientation F1 $= 0.21$, essentially tied with a supervised oracle
-(orientation F1 $= 0.20$), and far above FastICA's near-empty-graph regime (skeleton
-F1 $= 0.06$). We
+rejection softens substantially. The zero-shot concept probe achieves orientation F1 $= 0.21$ essentially tied with a
+supervised oracle (orientation F1 $= 0.20$), and skeleton F1 $= 0.41$, far above
+FastICA's near-empty-graph regime (skeleton F1 $= 0.06$). However, on CPDAG SHD
+($17.08$) and skeleton F1 ($0.408$), the zero-shot probe is closer to random
+projection ($20.69$, $0.390$) than to the supervised oracle ($11.40$, $0.539$). We
 therefore conclude that the concept pre-processing hypothesis is a \textbf{split
-finding}: the zero-shot variant we tested does find real causal structure (skeleton
-F1 $= 0.41$, orientation F1 $= 0.21$), but incurs enough false positives and
-orientation errors that naive SHD penalises it more than the statistical baselines
-whose near-empty graphs get the empty-graph baseline for free. In contrast, the
+finding}: the zero-shot variant is oracle-like on edge-orientation quality but not on
+skeleton recovery; it does find real causal structure (skeleton F1 $= 0.41$), but
+incurs enough false positives and orientation errors that naive SHD penalises it more
+than the statistical baselines whose near-empty graphs get the empty-graph baseline
+for free. In contrast, the
 CAV-trained PCBM \citep{yuksekgonul2022pcbm}---evaluated post-submission across
 three seeds---achieves CPDAG-aware SHD of 12.38 and skeleton F1 of 0.497 under PC,
 approaching the supervised oracle (11.40, 0.539) and substantially outperforming the
@@ -1202,9 +1243,9 @@ score-based and continuous-optimisation methods: GES and NOTEARS both collapse o
 orthogonal representations because their optimisation objectives degenerate when
 input covariance is near-zero---a structural incompatibility consistent with our
 sample-size sweep and the gradient analysis in Section~\ref{sec:disc:notears}. PC's conditional independence tests are comparatively
-robust. Future work should evaluate CAV-based PCBM \citep{yuksekgonul2022pcbm}
-with concept quality verification, evaluate on non-Gaussian SCMs, and scale to
-larger subsample sizes for NOTEARS. The full benchmark code is available at the
+robust. Future work should evaluate CAV-PCBM with unambiguously unsupervised concept labels
+(e.g., without median-splitting ground-truth latents), evaluate on non-Gaussian SCMs,
+and scale to larger subsample sizes for NOTEARS. The full benchmark code is available at the
 project repository.
 
 % -----------------------------------------------------------------------
