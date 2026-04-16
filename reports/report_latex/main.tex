@@ -654,18 +654,24 @@ produce richer score landscapes that GES exploits, but these edges are mostly
 spurious.
 
 \textbf{NOTEARS} returns the empty graph (SHD$=10.0$, precision$=0$, recall$=0$)
-for all six representations without exception. With subsample size $N=2000$ and the
-hyperparameters specified in Section~\ref{sec:methods:hyperparams}
+for five of six representations (FastICA, PCA, zero-shot probe, random projection,
+and the supervised oracle). The exception is CAV-PCBM, which occasionally produces
+non-empty NOTEARS graphs at some seeds (mean SHD $10.23 \pm 0.39$ across seeds,
+vs.\ the empty-graph baseline of 10), consistent with the non-orthogonal covariance
+structure of SVM-learned concept directions providing marginal NOTEARS signal.
+With subsample size $N=2000$ and the hyperparameters specified in
+Section~\ref{sec:methods:hyperparams}
 ($\lambda_1=0.1$, threshold$=0.05$, \texttt{max\_iter}$=100$), the estimated weight
-magnitudes $|W[i,j]|$ fall below the 0.05 threshold for every candidate edge, so
-the post-threshold adjacency is empty. This is not a knife-edge artifact of the
-threshold choice: the gradient analysis in Section~\ref{sec:disc:notears} shows that
-for any $\lambda_1$ larger than the off-diagonal covariance magnitudes of the input,
-$W=0$ is the globally optimal pre-threshold solution, so no threshold
-$\tau < \lambda_1$ would recover edges on the four orthogonal representations
-(FastICA, PCA, random projection, and the supervised probe after
-orthonormalization). Only the zero-shot concept probe scores show a scale-dependent
-edge population, analysed in Section~\ref{sec:disc:notears}.
+magnitudes $|W[i,j]|$ fall below the 0.05 threshold for every candidate edge in
+those five representations, so the post-threshold adjacency is empty. This is not a
+knife-edge artifact of the threshold choice: the gradient analysis in
+Section~\ref{sec:disc:notears} shows that for any $\lambda_1$ larger than the
+off-diagonal covariance magnitudes of the input, $W=0$ is the globally optimal
+pre-threshold solution, so no threshold $\tau < \lambda_1$ would recover edges on
+the four orthogonal representations (FastICA, PCA, random projection, and the
+supervised probe after orthonormalization). Only the zero-shot concept probe scores
+show a scale-dependent edge population, analysed in
+Section~\ref{sec:disc:notears}.
 
 \subsection{Representation Ranking Under PC}
 \label{sec:results:ranking}
@@ -792,11 +798,13 @@ and RP+GES have higher absolute SHD values of 33.95 and 28.86 respectively, so
 LiNGAM's peak values are not the worst in the overall grid.)
 
 The across-seed std in Table~\ref{tab:directed_shd} is $\leq 0.26$ SHD units for
-every PC and GES cell except random projection, indicating the main grid ranking
-reported in Table~\ref{tab:main} is stable to seed choice. The one exception is
-random projection, whose across-seed std ($1.21$--$1.98$) reflects that the
-randomness is genuinely in the representation construction (the random orthonormal
-basis is drawn fresh each seed) rather than in the bootstrap.
+every PC and GES cell among the original five representations, indicating the main
+grid ranking reported in Table~\ref{tab:main} is stable to seed choice. Two
+exceptions exist: random projection, whose across-seed std ($1.21$--$1.98$) reflects
+that the randomness is genuinely in the representation construction (the random
+orthonormal basis is drawn fresh each seed) rather than in the bootstrap; and
+CAV-PCBM under PC ($1.43$), reflecting variability in SVM-learned concept directions
+across seeds.
 
 \textbf{The CPDAG-aware metrics in Table~\ref{tab:cpdag_shd} sharpen the headline
 finding substantially.} Under the corrected metric, supervised$+$GES achieves
@@ -960,11 +968,15 @@ bottleneck is the discovery algorithm and sample size, not the representation.
 \subsection{Why NOTEARS Returns Empty Graphs}
 \label{sec:disc:notears}
 
-NOTEARS returns the empty graph for all six representations
-(SHD$=10.0$, precision$=$recall$=0$). We reasoned about this from first principles
-rather than hyperparameter tuning---the gradient analysis below shows that no
-threshold or $\lambda_1$ reduction would recover edges for four of the six
-representations. The root cause is structural, not a hyperparameter issue.
+NOTEARS returns the empty graph for five of six representations
+(SHD$=10.0$, precision$=$recall$=0$ for FastICA, PCA, zero-shot probe, random
+projection, and the supervised oracle). The exception is CAV-PCBM, which
+occasionally produces non-empty NOTEARS graphs at some seeds (mean SHD
+$10.23 \pm 0.39$), consistent with the non-orthogonal covariance structure of
+SVM-learned concept directions providing marginal NOTEARS signal. We reasoned about
+this from first principles rather than hyperparameter tuning---the gradient analysis
+below shows that no threshold or $\lambda_1$ reduction would recover edges for four
+of the six representations. The root cause is structural, not a hyperparameter issue.
 
 NOTEARS minimises the objective $\frac{1}{2n}\|X - XW\|_F^2 + \lambda_1\|W\|_1$
 subject to acyclicity, with the diagonal of $W$ clamped to zero (no self-loops).
@@ -1000,9 +1012,11 @@ This remains future work.
 
 In summary, NOTEARS's failure is representation-specific: orthogonal representations
 are fundamentally incompatible with the linear-SEM assumption that NOTEARS requires;
-the zero-shot probe scale issue can be patched but yields poor precision. None of
-the six representations produces a non-empty NOTEARS graph at our hyperparameter
-setting---the supervised probe included.
+the zero-shot probe scale issue can be patched but yields poor precision. Five of
+the six representations produce empty NOTEARS graphs at our hyperparameter setting.
+The exception---CAV-PCBM---is consistent with the SVM-learned concept directions
+introducing a non-diagonal covariance structure that marginally exceeds the L1
+threshold at some seeds.
 
 \subsection{GES Behaviour}
 \label{sec:disc:ges}
@@ -1050,10 +1064,13 @@ Table~\ref{tab:cpdag_shd}) the supervised oracle's performance is sharper than
 Table~\ref{tab:main}'s naive SHD suggests: supervised$+$GES achieves CPDAG-aware
 SHD of $9.06$---\emph{below} the empty-graph baseline of 10---and skeleton F1 of
 $0.562$, the highest of any cell in the entire grid.
-Supervised$+$PC achieves CPDAG-aware SHD of $11.40$ and skeleton F1 of $0.539$.
-Both cells are the only ones in the grid where the discovered graph demonstrably
-beats an empty graph on both directed and skeleton metrics simultaneously. This
-result is robust across all three seeds (across-seed std $\leq 0.26$).
+Supervised$+$GES is the only cell in the entire grid where the discovered graph is
+demonstrably closer to the ground-truth DAG than no graph at all on the CPDAG-aware
+SHD metric ($9.06 < 10$). Supervised$+$PC achieves CPDAG-aware SHD of $11.40$
+and skeleton F1 of $0.539$---above the empty-graph baseline on CPDAG-aware SHD but
+with the highest skeleton F1 of any cell, indicating it finds real skeleton structure
+despite the penalty from false positives and orientation errors. This result is
+robust across all three seeds.
 
 \subsection{Limitations}
 \label{sec:disc:limitations}
